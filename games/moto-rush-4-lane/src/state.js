@@ -1,4 +1,4 @@
-export const LOCAL_BEST_KEY = 'moto-rush:personal-best:v1';
+export const LOCAL_BEST_KEY = 'moto-rush-4-lane:personal-best:v1';
 
 // Fixed generous spatial distance between waves — rising speed creates the difficulty
 export const DIFFICULTIES = {
