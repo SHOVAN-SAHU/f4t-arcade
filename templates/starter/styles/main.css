@@ -1,0 +1,127 @@
+:root {
+  --bg: #11131a;
+  --surface: #1b1f2c;
+  --border: #2e344a;
+  --text: #eef0f6;
+  --muted: #98a2bd;
+  --accent: #5c7cfa;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 12px;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.title-wrap, .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #2b3248;
+  color: var(--muted);
+}
+
+.tag.owner {
+  background: var(--accent);
+  color: #fff;
+}
+
+button {
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+
+.status, .hint {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hint { color: #91a7ff; }
+
+.players {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.player-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: border-color 0.2s ease;
+}
+
+.player-card.pinged {
+  border-color: #38d9a9;
+}
+
+.profile-avatar {
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  display: block;
+}
+
+.profile-name {
+  width: 100%;
+  height: 20px;
+  border: none;
+  background: transparent;
+  display: block;
+}
+
+.mini-banner {
+  display: none;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px;
+}
+
+/* Simplify UI when Free4Talk shrinks the window */
+body.is-minimized {
+  padding: 6px;
+}
+body.is-minimized .topbar,
+body.is-minimized .hint,
+body.is-minimized .status {
+  display: none;
+}
+body.is-minimized .mini-banner {
+  display: block;
+}

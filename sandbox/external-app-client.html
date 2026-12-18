@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #avatar {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 700;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    const ALLOWED_STYLES = [
+      'fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+      'color', 'textAlign', 'textDecoration', 'textDecorationColor', 'textDecorationStyle',
+      'textDecorationThickness', 'textUnderlineOffset', 'textTransform', 'textShadow',
+      'whiteSpace', 'wordBreak', 'overflowWrap', 'textOverflow',
+      'width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'overflow',
+    ];
+    const NAMES = [
+      'Alice', 'Bob', 'Charlie', 'Diya', 'Ethan', 'Faye', 'Gaurav', 'Hana',
+      'Ivan', 'Jiya', 'Ken', 'Lina', 'Mira', 'Nikhil', 'Omar', 'Priya',
+      'Quinn', 'Rohan', 'Sara', 'Tariq',
+    ];
+    const COLORS = ['#4c6ef5', '#e64980', '#12b886', '#f59f00', '#7950f2', '#15aabf'];
+
+    const params = new URLSearchParams(location.search);
+    const type = params.get('type');
+    const id = params.get('id') || 'p1';
+    const num = parseInt(id.replace(/\D/g, ''), 10) || 1;
+    const name = NAMES[(num - 1) % NAMES.length] || `Player ${num}`;
+
+    const el = document.createElement('div');
+    if (type === 'avatar') {
+      el.id = 'avatar';
+      el.style.background = COLORS[(num - 1) % COLORS.length];
+      el.textContent = name.slice(0, 2).toUpperCase();
+    } else {
+      el.textContent = name;
+      el.style.color = '#e6e8ef';
+    }
+
+    for (const key of ALLOWED_STYLES) {
+      const val = params.get(key);
+      if (val) el.style[key] = val;
+    }
+
+    document.body.appendChild(el);
+  </script>
+</body>
+</html>

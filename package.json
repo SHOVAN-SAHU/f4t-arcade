@@ -1,0 +1,8 @@
+{
+  "name": "f4t-arcade",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node sandbox/server.mjs"
+  }
+}

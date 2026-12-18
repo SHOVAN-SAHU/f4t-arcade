@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>F4T Starter Game</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-wrap">
+      <strong>Starter Game</strong>
+      <span id="roleTag" class="tag">—</span>
+    </div>
+    <div class="actions">
+      <button id="muteBtn" type="button">Sound: On</button>
+      <button id="pingBtn" type="button" disabled>Ping All</button>
+    </div>
+  </header>
+
+  <p id="statusLine" class="status">Connecting to Free4Talk…</p>
+  <p id="ownerHint" class="hint" hidden>Tell room members to click your profile to join.</p>
+
+  <section id="playersGrid" class="players" aria-label="Players"></section>
+  <div id="miniBanner" class="mini-banner">Minimized — audio muted</div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

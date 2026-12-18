@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>F4T Arcade — Local Sandbox</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f1117;
+      color: #e6e8ef;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: #171a24;
+      border-bottom: 1px solid #2b3042;
+      font-size: 13px;
+    }
+    select, button, input {
+      font: inherit;
+      color: #e6e8ef;
+      background: #232838;
+      border: 1px solid #353c54;
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    button:hover { background: #2d3448; }
+    label { display: flex; align-items: center; gap: 6px; }
+    #stats { margin-left: auto; color: #9aa3bd; font-variant-numeric: tabular-nums; }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 12px;
+      padding: 12px;
+    }
+    .slot {
+      display: flex;
+      flex-direction: column;
+      background: #171a24;
+      border: 1px solid #2b3042;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .slot.minimized iframe {
+      width: 220px;
+      height: 150px;
+      margin: 12px auto;
+      border: 1px solid #3d4560;
+      border-radius: 8px;
+    }
+    .slot-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      background: #1e2230;
+      border-bottom: 1px solid #2b3042;
+      font-size: 12px;
+    }
+    .badge {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #333a52;
+    }
+    .badge.owner { background: #3b5bdb; }
+    .spacer { flex: 1; }
+    iframe {
+      width: 100%;
+      height: 400px;
+      border: none;
+      background: #11131a;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <label>App <select id="appSelect"></select></label>
+    <button id="addPlayerBtn">+ Add Guest</button>
+    <button id="resetBtn">Reset Room</button>
+    <label>
+      UDP Loss <input id="udpLoss" type="range" min="0" max="60" value="0" />
+      <span id="udpLossVal">0%</span>
+    </label>
+    <span id="stats">TCP: 0 | UDP: 0 | Dropped: 0</span>
+  </header>
+  <main id="grid"></main>
+
+  <script type="module">
+    const GAMES_ORIGIN = 'http://localhost:4173';
+    const NAMES = [
+      'Alice', 'Bob', 'Charlie', 'Diya', 'Ethan', 'Faye', 'Gaurav', 'Hana',
+      'Ivan', 'Jiya', 'Ken', 'Lina', 'Mira', 'Nikhil', 'Omar', 'Priya',
+      'Quinn', 'Rohan', 'Sara', 'Tariq',
+    ];
+
+    const grid = document.getElementById('grid');
+    const appSelect = document.getElementById('appSelect');
+    const udpLoss = document.getElementById('udpLoss');
+    const udpLossVal = document.getElementById('udpLossVal');
+    const statsEl = document.getElementById('stats');
+
+    const players = new Map();
+    let nextSeq = 1;
+    let currentApp = '';
+    const stats = { tcp: 0, udp: 0, dropped: 0 };
+
+    function renderStats() {
+      statsEl.textContent = `TCP: ${stats.tcp} | UDP: ${stats.udp} | Dropped: ${stats.dropped}`;
+    }
+
+    function readyList() {
+      return Array.from(players.values())
+        .filter((p) => p.ready)
+        .map(({ id, role }) => ({ id, role }));
+    }
+
+    function sendTo(player, payload) {
+      if (!player.iframe?.contentWindow) return;
+      player.iframe.contentWindow.postMessage(payload, GAMES_ORIGIN);
+    }
+
+    function broadcastParticipants(excludeId = null) {
+      const list = readyList();
+      for (const p of players.values()) {
+        if (!p.ready || p.id === excludeId) continue;
+        sendTo(p, { cmd: 'PARTICIPANT_LIST', data: list });
+      }
+    }
+
+    function addPlayer(role = 'GUEST') {
+      const num = nextSeq++;
+      const id = `p${num}`;
+      const label = NAMES[(num - 1) % NAMES.length] || `Player ${num}`;
+
+      const card = document.createElement('section');
+      card.className = 'slot';
+
+      const bar = document.createElement('div');
+      bar.className = 'slot-bar';
+      bar.innerHTML = `
+        <strong>${label}</strong>
+        <span class="badge ${role === 'OWNER' ? 'owner' : ''}">${role}</span>
+        <span style="color:#8f98b2">(${id})</span>
+        <span class="spacer"></span>
+      `;
+
+      const minBtn = document.createElement('button');
+      minBtn.textContent = 'Minimize';
+      bar.appendChild(minBtn);
+
+      let leaveBtn = null;
+      if (role !== 'OWNER') {
+        leaveBtn = document.createElement('button');
+        leaveBtn.textContent = 'Leave';
+        bar.appendChild(leaveBtn);
+      }
+
+      const iframe = document.createElement('iframe');
+      iframe.src = `${GAMES_ORIGIN}/${currentApp}/`;
+
+      const player = { id, role, card, iframe, ready: false, displayMode: 'NORMAL' };
+      players.set(id, player);
+
+      minBtn.addEventListener('click', () => {
+        player.displayMode = player.displayMode === 'NORMAL' ? 'MINIMIZED' : 'NORMAL';
+        minBtn.textContent = player.displayMode === 'MINIMIZED' ? 'Restore' : 'Minimize';
+        card.classList.toggle('minimized', player.displayMode === 'MINIMIZED');
+        if (player.ready) {
+          sendTo(player, { cmd: 'DISPLAY_MODE', data: player.displayMode });
+        }
+      });
+
+      leaveBtn?.addEventListener('click', () => {
+        players.delete(id);
+        card.remove();
+        broadcastParticipants();
+      });
+
+      card.append(bar, iframe);
+      grid.appendChild(card);
+    }
+
+    function resetRoom() {
+      players.clear();
+      grid.innerHTML = '';
+      nextSeq = 1;
+      stats.tcp = stats.udp = stats.dropped = 0;
+      renderStats();
+
+      if (!currentApp) return;
+      addPlayer('OWNER');
+      addPlayer('GUEST');
+      addPlayer('GUEST');
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== GAMES_ORIGIN) return;
+      const sender = Array.from(players.values()).find(
+        (p) => p.iframe.contentWindow === event.source
+      );
+      if (!sender) return;
+
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.cmd === 'READY') {
+        if (sender.ready) return;
+        sender.ready = true;
+        // Exact Free4Talk handshake sequence
+        sendTo(sender, { cmd: 'ME', data: { id: sender.id, role: sender.role } });
+        sendTo(sender, { cmd: 'PARTICIPANT_LIST', data: readyList() });
+        sendTo(sender, { cmd: 'DISPLAY_MODE', data: sender.displayMode });
+        sendTo(sender, { cmd: 'READY' });
+        broadcastParticipants(sender.id);
+        return;
+      }
+
+      if (msg.cmd === 'MESSAGE' && typeof msg.to === 'string') {
+        const protocol = msg.protocol === 'UDP' ? 'UDP' : 'TCP';
+        const targets = new Set(msg.to.split('|').filter(Boolean));
+        const lossRate = Number(udpLoss.value);
+
+        for (const targetId of targets) {
+          if (targetId === sender.id) continue;
+          const target = players.get(targetId);
+          if (!target || !target.ready) continue;
+
+          if (protocol === 'UDP') {
+            stats.udp++;
+            if (Math.random() * 100 < lossRate) {
+              stats.dropped++;
+              continue;
+            }
+          } else {
+            stats.tcp++;
+          }
+
+          sendTo(target, { cmd: 'MESSAGE', from: sender.id, data: msg.data });
+        }
+        renderStats();
+      }
+    });
+
+    udpLoss.addEventListener('input', () => {
+      udpLossVal.textContent = `${udpLoss.value}%`;
+    });
+
+    appSelect.addEventListener('change', () => {
+      currentApp = appSelect.value;
+      const nextUrl = new URL(location.href);
+      nextUrl.searchParams.set('app', currentApp);
+      history.replaceState(null, '', nextUrl);
+      resetRoom();
+    });
+
+    document.getElementById('addPlayerBtn').addEventListener('click', () => addPlayer('GUEST'));
+    document.getElementById('resetBtn').addEventListener('click', resetRoom);
+
+    async function boot() {
+      const res = await fetch('/api/games');
+      const { apps } = await res.json();
+      if (!apps.length) {
+        grid.innerHTML = '<p style="padding:16px">No apps found in <code>games/</code> or <code>templates/</code>.</p>';
+        return;
+      }
+
+      for (const app of apps) {
+        const opt = document.createElement('option');
+        opt.value = app;
+        opt.textContent = app;
+        appSelect.appendChild(opt);
+      }
+
+      const requested = new URLSearchParams(location.search).get('app');
+      currentApp = apps.includes(requested) ? requested : apps[0];
+      appSelect.value = currentApp;
+      resetRoom();
+    }
+
+    boot();
+  </script>
+</body>
+</html>
