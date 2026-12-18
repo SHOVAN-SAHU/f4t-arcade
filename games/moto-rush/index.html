@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Moto Rush</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.png" alt="" class="brand-icon" />
+      <span class="brand-title">Moto Rush</span>
+      <span id="seasonBadge" class="pill">S1</span>
+      <span id="roleBadge" class="pill muted">—</span>
+    </div>
+    <div class="top-actions">
+      <button id="boardToggleBtn" type="button" class="btn-ghost mobile-only">🏆 Board</button>
+      <button id="muteBtn" type="button" class="btn-ghost" title="Toggle audio (ready for SFX)">Sound: Off</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Main Highway Viewport -->
+    <section class="stage-col">
+      <div class="hud-strip">
+        <div class="hud-card">
+          <span class="hud-label">Score</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Speed</span>
+          <strong id="hudSpeed">0 <small>km/h</small></strong>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label">Time</span>
+          <strong id="hudTime">—</strong>
+        </div>
+        <div id="hudComboWrap" class="hud-card accent" hidden>
+          <span class="hud-label">Combo</span>
+          <strong id="hudCombo">x1</strong>
+        </div>
+      </div>
+
+      <div id="nitroBarWrap" class="nitro-bar-wrap" hidden>
+        <span class="nitro-label">NITRO</span>
+        <div class="nitro-track">
+          <div id="nitroFill" class="nitro-fill"></div>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="420" height="660"></canvas>
+
+        <!-- Active Driver Tag -->
+        <div id="driverBanner" class="driver-banner" hidden>
+          <span id="driverRoleText">RIDING</span>
+          <div id="driverProfileSlot" class="driver-profile"></div>
+        </div>
+
+        <!-- Crisp DOM Floating Emoji Reactions (visible to rider & spectators) -->
+        <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
+
+        <!-- Spectator Reaction Buttons (hidden for the active rider) -->
+        <div id="reactBar" class="react-bar" hidden>
+          <button type="button" class="react-btn" data-emoji="🔥" title="Fire">🔥</button>
+          <button type="button" class="react-btn" data-emoji="😱" title="Whoa">😱</button>
+          <button type="button" class="react-btn" data-emoji="👏" title="Nice">👏</button>
+          <button type="button" class="react-btn" data-emoji="😂" title="Haha">😂</button>
+        </div>
+
+        <!-- Scrollable Center Overlay: Lobby / Ready / Countdown / Results -->
+        <div id="overlay" class="overlay">
+          <!-- LOBBY -->
+          <div id="lobbyPanel" class="panel">
+            <h1 class="panel-title">Moto Rush</h1>
+            <p id="lobbySubtitle" class="panel-sub">Take turns riding one by one while others watch live.</p>
+            <p id="ownerHint" class="owner-hint" hidden>Tell room members to click your profile to join.</p>
+
+            <div class="setting-grid">
+              <label class="field">
+                <span>Difficulty</span>
+                <select id="diffSelect">
+                  <option value="EASY">Cruise (Easy · No Nitro)</option>
+                  <option value="NORMAL" selected>Highway (Normal · Nitro)</option>
+                  <option value="HARD">Turbo (Hard · Overdrive)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Turn Cap</span>
+                <select id="capSelect">
+                  <option value="45">45s</option>
+                  <option value="60" selected>60s</option>
+                  <option value="90">90s</option>
+                  <option value="0">Endless</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="panel-actions">
+              <button id="startRoundBtn" type="button" class="btn-primary">Start Round</button>
+            </div>
+            <p class="controls-tip">Steer: ◀ / ▶ or A / D / Arrows · Nitro: Space (Highway)</p>
+          </div>
+
+          <!-- READY_WAIT -->
+          <div id="readyPanel" class="panel" hidden>
+            <div class="eyebrow">Up Next</div>
+            <div id="readyProfileSlot" class="ready-profile"></div>
+            <p id="readyMeta" class="panel-sub">Get ready to ride!</p>
+            <div class="panel-actions">
+              <button id="goMyTurnBtn" type="button" class="btn-primary" hidden>Start My Run</button>
+              <button id="skipTurnBtn" type="button" class="btn-secondary" hidden>Skip Turn</button>
+            </div>
+          </div>
+
+          <!-- COUNTDOWN -->
+          <div id="countdownPanel" class="countdown-box" hidden>
+            <span id="countdownNum">3</span>
+          </div>
+
+          <!-- TURN_RESULT -->
+          <div id="resultPanel" class="panel" hidden>
+            <div id="resultReason" class="eyebrow">Crashed!</div>
+            <div id="resultProfileSlot" class="ready-profile"></div>
+            <div class="result-score" id="resultScore">0</div>
+            <div id="resultBadges" class="badge-row"></div>
+            <div class="stat-row">
+              <div><small>Top Speed</small><strong id="resultSpeed">0 km/h</strong></div>
+              <div><small>Near Miss</small><strong id="resultMisses">0</strong></div>
+              <div><small>Best</small><strong id="resultBest">0</strong></div>
+            </div>
+            <div class="panel-actions">
+              <button id="nextTurnBtn" type="button" class="btn-primary" hidden>Next Rider</button>
+            </div>
+          </div>
+
+          <!-- SEASON_SUMMARY -->
+          <div id="summaryPanel" class="panel" hidden>
+            <div class="eyebrow" id="summaryEyebrow">Round Complete</div>
+            <h2 class="panel-title">Season Standings</h2>
+            <div id="podiumList" class="podium-list"></div>
+            <div class="panel-actions">
+              <button id="playAgainBtn" type="button" class="btn-primary" hidden>Next Round</button>
+              <button id="backLobbyBtn" type="button" class="btn-secondary" hidden>Lobby</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Steering Controls -->
+      <div class="controls-bar">
+        <button id="leftBtn" type="button" class="steer-btn" aria-label="Steer Left">◀ Left</button>
+        <button id="nitroBtn" type="button" class="nitro-btn" hidden>⚡ Nitro</button>
+        <button id="rightBtn" type="button" class="steer-btn" aria-label="Steer Right">Right ▶</button>
+      </div>
+    </section>
+
+    <!-- Scrollable Season Leaderboard & Queue Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <h2>Season Ladder</h2>
+        <div class="sidebar-head-actions">
+          <button id="newSeasonBtn" type="button" class="btn-tiny" hidden>Reset Season</button>
+          <button id="boardCloseBtn" type="button" class="btn-tiny mobile-only">✕</button>
+        </div>
+      </div>
+
+      <div id="personalBestCard" class="pb-card">
+        <span>Your All-Time Best</span>
+        <strong id="pbValue">0</strong>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="board-block">
+          <h3>Rankings</h3>
+          <div id="ladderList" class="board-list"></div>
+        </div>
+
+        <div class="queue-section">
+          <h3>Turn Queue (<span id="riderCount">0</span>)</h3>
+          <div id="queueList" class="queue-list"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Compact Minimized Mode View -->
+  <div id="miniView" class="mini-view">
+    <div class="mini-top">
+      <span class="mini-dot"></span>
+      <strong id="miniTitle">Moto Rush</strong>
+      <span class="mini-muted">Muted</span>
+    </div>
+    <div class="mini-score-row">
+      <span id="miniScoreLabel">Score</span>
+      <strong id="miniScore">0</strong>
+    </div>
+    <div id="miniStatus" class="mini-status">In lobby</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
