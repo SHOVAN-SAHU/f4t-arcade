@@ -532,16 +532,118 @@ export function createMotoEngine(canvas) {
     if (bikeSprite?.loaded) {
       ctx.drawImage(bikeSprite.img, -28, -46, 56, 92);
     } else {
-      ctx.fillStyle = '#dc2626';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3;
+      // Front & rear tires
+      ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.roundRect(-12, -38, 24, 76, 10);
+      ctx.roundRect(-5.5, 22, 11, 20, 4);
+      ctx.roundRect(-4.5, -42, 9, 18, 4);
+      ctx.fill();
+
+      // Side exhaust pipe
+      ctx.fillStyle = '#94a3b8';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(7, 14, 5, 19, 2.5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#1e293b';
+
+      // Handlebars & grips
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(0, -6, 10, 0, Math.PI * 2);
+      ctx.moveTo(-16, -18);
+      ctx.lineTo(16, -18);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-18, -17);
+      ctx.lineTo(-12, -18.5);
+      ctx.moveTo(18, -17);
+      ctx.lineTo(12, -18.5);
+      ctx.stroke();
+
+      // Crimson fairing & tail
+      ctx.fillStyle = '#dc2626';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.quadraticCurveTo(13, -27, 11, -10);
+      ctx.lineTo(9, 18);
+      ctx.quadraticCurveTo(7, 30, 0, 32);
+      ctx.quadraticCurveTo(-7, 30, -9, 18);
+      ctx.lineTo(-11, -10);
+      ctx.quadraticCurveTo(-13, -27, 0, -34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Racing stripe & taillight
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-1.8, -16, 3.6, 20);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(-4, 27, 8, 3);
+
+      // Tinted windshield
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -17);
+      ctx.quadraticCurveTo(0, -29, 6, -17);
+      ctx.quadraticCurveTo(0, -14, -6, -17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Rider arms reaching to grips
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, -2);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-14, -18);
+      ctx.moveTo(10, -2);
+      ctx.lineTo(14, -10);
+      ctx.lineTo(14, -18);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, -2);
+      ctx.lineTo(-14, -10);
+      ctx.moveTo(10, -2);
+      ctx.lineTo(14, -10);
+      ctx.stroke();
+
+      // Rider jacket & helmet with visor
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-9.5, -5, 19, 20, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, -6, 8.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, -7.5, 6.2, Math.PI * 1.18, Math.PI * 1.82);
+      ctx.closePath();
       ctx.fill();
     }
 
