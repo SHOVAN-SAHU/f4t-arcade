@@ -70,18 +70,47 @@ export const game = {
   lastResult: null,
 };
 
+export function normalizeRole(role) {
+  if (typeof role !== 'string') return null;
+  const upper = role.trim().toUpperCase();
+  if (upper === 'OWNER' || upper === 'HOST') return 'OWNER';
+  if (upper === 'GUEST' || upper === 'MEMBER' || upper === 'PARTICIPANT') return 'GUEST';
+  return null;
+}
+
+export function extractRole(entity) {
+  const normalized = normalizeRole(entity?.role);
+  if (normalized) return normalized;
+  if (entity?.isOwner === true || entity?.isHost === true) return 'OWNER';
+  return null;
+}
+
+export function sameId(a, b) {
+  return a != null && b != null && String(a) === String(b);
+}
+
+export function getParticipantById(id) {
+  return state.participants.find((p) => sameId(p.id, id)) || null;
+}
+
+export function getOwnerParticipant() {
+  return state.participants.find((p) => extractRole(p) === 'OWNER') || null;
+}
+
 export function isOwner() {
-  return state.me?.role === 'OWNER';
+  // Prefer the role inside participants if explicitly present (handles host transfer/demotion)
+  if (state.me?.id != null) {
+    const selfInList = getParticipantById(state.me.id);
+    const listRole = extractRole(selfInList);
+    if (listRole) return listRole === 'OWNER';
+  }
+  return extractRole(state.me) === 'OWNER';
 }
 
 export function otherParticipantIds() {
   return state.participants
     .map((p) => p.id)
-    .filter((id) => id && id !== state.me?.id);
-}
-
-export function getParticipantById(id) {
-  return state.participants.find((p) => p.id === id) || null;
+    .filter((id) => id != null && id !== '' && !sameId(id, state.me?.id));
 }
 
 export function readStorage(key, fallback = null) {

@@ -5,9 +5,13 @@ import {
   LOCAL_BEST_KEY,
   state,
   game,
+  normalizeRole,
+  extractRole,
+  sameId,
   isOwner,
   otherParticipantIds,
   getParticipantById,
+  getOwnerParticipant,
   readStorage,
   writeStorage,
 } from './state.js';
@@ -92,6 +96,67 @@ let countdownTimer = null;
 let ownerAutoTimer = null;
 let lastDriverPacketTs = 0;
 let activeLocalTurn = false;
+let wasOwner = false;
+let hasSyncedFromOwner = false;
+let lastHelloOwnerId = null;
+
+function normalizeMe(raw) {
+  if (!raw || raw.id == null || raw.id === '') return null;
+  const role = extractRole(raw);
+  const next = { ...raw, role };
+  // Preserve previously known role if a sparse update omits it
+  if (!next.role && state.me && sameId(state.me.id, next.id)) {
+    next.role = state.me.role;
+  }
+  return next;
+}
+
+function normalizeParticipants(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const p of rawList) {
+    if (!p || p.id == null || p.id === '') continue;
+    const key = String(p.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Leave role as null when omitted so we never clobber a known OWNER with 'GUEST'
+    out.push({ ...p, role: extractRole(p) });
+  }
+  return out;
+}
+
+function reconcileRole() {
+  if (state.me?.id != null) {
+    const selfInList = getParticipantById(state.me.id);
+    const listRole = normalizeRole(selfInList?.role);
+    if (listRole) state.me.role = listRole;
+  }
+  const nowOwner = isOwner();
+  if (state.me && !state.me.role) {
+    state.me.role = nowOwner ? 'OWNER' : 'GUEST';
+  }
+  const promoted = !wasOwner && nowOwner;
+  if (promoted) {
+    // Prevent immediate 12s AFK timeout if promoted mid-turn
+    lastDriverPacketTs = performance.now();
+  }
+  wasOwner = nowOwner;
+  return { nowOwner, promoted };
+}
+
+function maybeSendHello() {
+  if (!state.ready || isOwner()) return;
+  const owner = getOwnerParticipant();
+  if (!owner) return;
+  if (!sameId(lastHelloOwnerId, owner.id)) {
+    lastHelloOwnerId = owner.id;
+    hasSyncedFromOwner = false;
+  }
+  if (!hasSyncedFromOwner) {
+    bridge.sendTcp(owner.id, { type: 'HELLO' });
+  }
+}
 
 function showReaction(emoji) {
   const el = document.createElement('div');
@@ -160,7 +225,9 @@ function publicSnapshot() {
 
 function broadcastTcp(data) {
   if (!isOwner()) return;
-  bridge.sendTcp(otherParticipantIds(), data);
+  const targets = otherParticipantIds();
+  if (!targets.length) return;
+  bridge.sendTcp(targets, data);
 }
 
 function broadcastState() {
@@ -175,19 +242,26 @@ function ensureLeaderboardEntry(id) {
 
 // Keep existing turn order intact; always append newly joined players at the end
 function syncQueueWithParticipants() {
-  const onlineIds = new Set(state.participants.map((p) => p.id));
+  const onlineKeys = new Set(state.participants.map((p) => String(p.id)));
+  if (state.me?.id != null) onlineKeys.add(String(state.me.id));
+
   const currentDriver = game.driverId;
 
-  game.queue = game.queue.filter((id) => onlineIds.has(id));
+  game.queue = game.queue.filter((id) => onlineKeys.has(String(id)));
   for (const p of state.participants) {
     ensureLeaderboardEntry(p.id);
-    if (!game.queue.includes(p.id)) {
+    if (!game.queue.some((id) => sameId(id, p.id))) {
       game.queue.push(p.id);
     }
   }
+  // Guarantee the host/local user is queued even if participants omits self on startup
+  if (state.me?.id != null && !game.queue.some((id) => sameId(id, state.me.id))) {
+    ensureLeaderboardEntry(state.me.id);
+    game.queue.push(state.me.id);
+  }
 
-  if (currentDriver) {
-    const idx = game.queue.indexOf(currentDriver);
+  if (currentDriver != null) {
+    const idx = game.queue.findIndex((id) => sameId(id, currentDriver));
     if (idx >= 0) game.queueIndex = idx;
   } else if (game.queueIndex >= game.queue.length) {
     game.queueIndex = Math.max(0, game.queue.length - 1);
@@ -334,7 +408,7 @@ function beginCountdown() {
   clearCountdown();
   activeLocalTurn = false;
 
-  const amDriver = game.driverId === state.me?.id;
+  const amDriver = sameId(game.driverId, state.me?.id);
   if (amDriver) audio.playTurnStart();
 
   let step = 3;
@@ -389,7 +463,7 @@ function applySnapshot(snap) {
   if (
     game.phase === 'RUNNING' &&
     (prevPhase !== 'RUNNING' || prevToken !== game.turnToken) &&
-    game.driverId !== state.me?.id
+    !sameId(game.driverId, state.me?.id)
   ) {
     engine.resetRun(game.seed, game.difficulty, game.maxSeconds, 'SPECTATE');
   }
@@ -398,7 +472,7 @@ function applySnapshot(snap) {
 }
 
 function renderAll() {
-  const role = state.me?.role || '—';
+  const role = isOwner() ? 'OWNER' : (state.me?.role || '—');
   els.roleBadge.textContent = role;
   els.roleBadge.classList.toggle('owner', role === 'OWNER');
   els.seasonBadge.textContent = `S${game.season}`;
@@ -432,10 +506,10 @@ function renderPanels() {
   els.resultPanel.hidden = p !== 'TURN_RESULT';
   els.summaryPanel.hidden = p !== 'SEASON_SUMMARY';
 
-  const showDriver = Boolean(game.driverId) && (p === 'RUNNING' || p === 'COUNTDOWN');
+  const showDriver = game.driverId != null && (p === 'RUNNING' || p === 'COUNTDOWN');
   els.driverBanner.hidden = !showDriver;
   if (showDriver) {
-    els.driverRoleText.textContent = game.driverId === state.me?.id ? 'YOU' : 'WATCHING';
+    els.driverRoleText.textContent = sameId(game.driverId, state.me?.id) ? 'YOU' : 'WATCHING';
     els.driverProfileSlot.innerHTML = '';
     els.driverProfileSlot.appendChild(makeProfileNode(game.driverId));
   }
@@ -443,14 +517,14 @@ function renderPanels() {
   // Only spectators watching someone else's turn see the emoji react buttons
   const canReact =
     (p === 'COUNTDOWN' || p === 'RUNNING' || p === 'TURN_RESULT') &&
-    Boolean(game.driverId) &&
-    game.driverId !== state.me?.id;
+    game.driverId != null &&
+    !sameId(game.driverId, state.me?.id);
   els.reactBar.hidden = !canReact;
 
-  if (p === 'READY_WAIT' && game.driverId) {
+  if (p === 'READY_WAIT' && game.driverId != null) {
     els.readyProfileSlot.innerHTML = '';
     els.readyProfileSlot.appendChild(makeProfileNode(game.driverId, { size: 'lg', wide: true }));
-    const isMyTurn = game.driverId === state.me?.id;
+    const isMyTurn = sameId(game.driverId, state.me?.id);
     els.readyMeta.textContent = isMyTurn
       ? `${DIFFICULTIES[game.difficulty].label} · ${game.maxSeconds > 0 ? game.maxSeconds + 's cap' : 'Endless'}`
       : 'Waiting for rider to start…';
@@ -484,7 +558,7 @@ function renderPanels() {
       els.resultBadges.appendChild(b);
     }
 
-    els.nextTurnBtn.hidden = !(isOwner() || r.driverId === state.me?.id);
+    els.nextTurnBtn.hidden = !(isOwner() || sameId(r.driverId, state.me?.id));
   }
 
   if (p === 'SEASON_SUMMARY') {
@@ -500,7 +574,7 @@ function renderPanels() {
 
   if (p === 'RUNNING') {
     els.miniStatus.textContent =
-      game.driverId === state.me?.id ? 'Riding now!' : 'Watching live turn';
+      sameId(game.driverId, state.me?.id) ? 'Riding now!' : 'Watching live turn';
   } else {
     els.miniStatus.textContent =
       p === 'LOBBY' ? `Lobby · S${game.season}` :
@@ -511,7 +585,11 @@ function renderPanels() {
 
 function sortedLadder() {
   return Object.entries(game.leaderboard)
-    .map(([id, data]) => ({ id, ...data, online: Boolean(getParticipantById(id)) }))
+    .map(([id, data]) => ({
+      id,
+      ...data,
+      online: Boolean(getParticipantById(id)) || sameId(id, state.me?.id),
+    }))
     .sort((a, b) => b.best - a.best || b.maxSpeedKmh - a.maxSpeedKmh);
 }
 
@@ -553,7 +631,7 @@ function renderSidebar() {
     ladder.forEach((entry, idx) => {
       const row = document.createElement('div');
       row.className = 'board-row';
-      if (entry.id === game.driverId && game.phase === 'RUNNING') row.classList.add('active-driver');
+      if (sameId(entry.id, game.driverId) && game.phase === 'RUNNING') row.classList.add('active-driver');
       if (!entry.online) row.classList.add('offline');
       row.innerHTML = `<span class="rank-num">${idx + 1}</span>`;
       const nameWrap = document.createElement('div');
@@ -581,7 +659,7 @@ function renderSidebar() {
     nameWrap.appendChild(makeProfileNode(id));
     const tag = document.createElement('span');
     tag.className = 'pill muted';
-    tag.textContent = id === state.me?.id ? 'You' : (id === game.driverId ? 'Ride' : 'Wait');
+    tag.textContent = sameId(id, state.me?.id) ? 'You' : (sameId(id, game.driverId) ? 'Ride' : 'Wait');
     row.append(nameWrap, tag);
     els.queueList.appendChild(row);
   });
@@ -654,7 +732,7 @@ function frame(ts) {
       if (isOwner()) {
         finalizeTurn(state.me.id, endPayload, event.type);
       } else {
-        const owner = state.participants.find((p) => p.role === 'OWNER');
+        const owner = getOwnerParticipant();
         if (owner) bridge.sendTcp(owner.id, endPayload);
       }
     }
@@ -682,7 +760,7 @@ function frame(ts) {
   if (
     isOwner() &&
     game.phase === 'RUNNING' &&
-    game.driverId !== state.me?.id &&
+    !sameId(game.driverId, state.me?.id) &&
     ts - lastDriverPacketTs > 12000
   ) {
     finalizeTurn(game.driverId, { score: snap.score, maxSpeedKmh: snap.kmh }, 'TIMEOUT');
@@ -692,21 +770,37 @@ function frame(ts) {
 }
 
 // --- Free4Talk Bridge Wiring ---
-bridge.on('me', ({ data }) => {
-  state.me = data;
+bridge.on('me', (evt) => {
+  const nextMe = normalizeMe(evt?.data);
+  if (!nextMe) return;
+  state.me = nextMe;
+
+  const { nowOwner, promoted } = reconcileRole();
+  if (nowOwner) {
+    syncQueueWithParticipants();
+    if (state.ready || promoted) broadcastState();
+  } else {
+    maybeSendHello();
+  }
   renderAll();
 });
 
-bridge.on('participants', ({ data }) => {
-  state.participants = Array.isArray(data) ? data : [];
-  if (isOwner()) {
+bridge.on('participants', (evt) => {
+  state.participants = normalizeParticipants(evt?.data);
+  const { nowOwner, promoted } = reconcileRole();
+
+  if (nowOwner) {
     const prevDriver = game.driverId;
-    const prevIdx = prevDriver ? game.queue.indexOf(prevDriver) : -1;
+    const prevIdx = prevDriver != null ? game.queue.findIndex((id) => sameId(id, prevDriver)) : -1;
     syncQueueWithParticipants();
 
+    const driverOnline =
+      prevDriver != null &&
+      (Boolean(getParticipantById(prevDriver)) || sameId(prevDriver, state.me?.id));
+
     if (
-      prevDriver &&
-      !getParticipantById(prevDriver) &&
+      prevDriver != null &&
+      !driverOnline &&
       (game.phase === 'READY_WAIT' || game.phase === 'COUNTDOWN' || game.phase === 'RUNNING')
     ) {
       // Shift index back by 1 so cueTurn(queueIndex + 1) lands on the exact next player
@@ -715,13 +809,15 @@ bridge.on('participants', ({ data }) => {
       return;
     }
 
-    broadcastState();
+    if (state.ready || promoted) broadcastState();
+  } else {
+    maybeSendHello();
   }
   renderAll();
 });
 
-bridge.on('displayMode', ({ data }) => {
-  state.displayMode = data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
+bridge.on('displayMode', (evt) => {
+  state.displayMode = evt?.data === 'MINIMIZED' ? 'MINIMIZED' : 'NORMAL';
   const min = state.displayMode === 'MINIMIZED';
   document.body.classList.toggle('is-minimized', min);
   audio.setHostMuted(min);
@@ -730,19 +826,20 @@ bridge.on('displayMode', ({ data }) => {
 
 bridge.on('ready', () => {
   state.ready = true;
-  if (isOwner()) {
+  const { nowOwner } = reconcileRole();
+  if (nowOwner) {
     syncQueueWithParticipants();
-    renderAll();
+    broadcastState();
   } else {
-    const owner = state.participants.find((p) => p.role === 'OWNER');
-    if (owner) bridge.sendTcp(owner.id, { type: 'HELLO' });
+    maybeSendHello();
   }
+  renderAll();
 });
 
 bridge.on('message', ({ from, data }) => {
   if (!data || typeof data !== 'object') return;
   const sender = getParticipantById(from);
-  const fromOwner = sender?.role === 'OWNER';
+  const fromOwner = extractRole(sender) === 'OWNER';
 
   if (data.type === 'HELLO' && isOwner()) {
     syncQueueWithParticipants();
@@ -752,35 +849,44 @@ bridge.on('message', ({ from, data }) => {
   }
 
   if ((data.type === 'STATE' || data.type === 'SYNC') && fromOwner && data.state) {
+    hasSyncedFromOwner = true;
+    lastHelloOwnerId = from;
     applySnapshot(data.state);
     return;
   }
 
   if (data.type === 'GO' && fromOwner && data.state) {
+    hasSyncedFromOwner = true;
+    lastHelloOwnerId = from;
     applySnapshot(data.state);
     beginCountdown();
     return;
   }
 
-  if (data.type === 'DRIVE' && data.turnToken === game.turnToken && from === game.driverId) {
+  if (data.type === 'DRIVE' && data.turnToken === game.turnToken && sameId(from, game.driverId)) {
     lastDriverPacketTs = performance.now();
     engine.applySpectatePacket(data);
     return;
   }
 
   if (data.type === 'RUN_END' && isOwner() && data.turnToken === game.turnToken) {
-    if (from === game.driverId && game.phase === 'RUNNING') {
-      finalizeTurn(from, data, data.reason === 'TIME_UP' ? 'TIME_UP' : 'CRASH');
+    if (sameId(from, game.driverId) && game.phase === 'RUNNING') {
+      finalizeTurn(game.driverId, data, data.reason === 'TIME_UP' ? 'TIME_UP' : 'CRASH');
     }
     return;
   }
 
-  if (data.type === 'START_MY_TURN' && isOwner() && from === game.driverId && game.phase === 'READY_WAIT') {
+  if (
+    data.type === 'START_MY_TURN' &&
+    isOwner() &&
+    sameId(from, game.driverId) &&
+    game.phase === 'READY_WAIT'
+  ) {
     launchActiveTurn();
     return;
   }
 
-  if (data.type === 'SKIP_TURN' && isOwner() && from === game.driverId) {
+  if (data.type === 'SKIP_TURN' && isOwner() && sameId(from, game.driverId)) {
     if (game.phase === 'READY_WAIT' || game.phase === 'TURN_RESULT') {
       cueTurn(game.queueIndex + 1);
     }
@@ -827,7 +933,7 @@ els.newSeasonBtn.addEventListener('click', resetSeason);
 els.goMyTurnBtn.addEventListener('click', () => {
   if (isOwner()) launchActiveTurn();
   else {
-    const owner = state.participants.find((p) => p.role === 'OWNER');
+    const owner = getOwnerParticipant();
     if (owner) bridge.sendTcp(owner.id, { type: 'START_MY_TURN' });
   }
 });
@@ -835,7 +941,7 @@ els.goMyTurnBtn.addEventListener('click', () => {
 els.skipTurnBtn.addEventListener('click', () => {
   if (isOwner()) cueTurn(game.queueIndex + 1);
   else {
-    const owner = state.participants.find((p) => p.role === 'OWNER');
+    const owner = getOwnerParticipant();
     if (owner) bridge.sendTcp(owner.id, { type: 'SKIP_TURN' });
   }
 });
@@ -843,7 +949,7 @@ els.skipTurnBtn.addEventListener('click', () => {
 els.nextTurnBtn.addEventListener('click', () => {
   if (isOwner()) cueTurn(game.queueIndex + 1);
   else {
-    const owner = state.participants.find((p) => p.role === 'OWNER');
+    const owner = getOwnerParticipant();
     if (owner) bridge.sendTcp(owner.id, { type: 'SKIP_TURN' });
   }
 });
