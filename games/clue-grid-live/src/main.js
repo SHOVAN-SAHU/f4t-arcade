@@ -63,6 +63,8 @@ const els = {
   playHudScore: $('playHudScore'),
   playHudTries: $('playHudTries'),
   playerHintStrip: $('playerHintStrip'),
+  playClueBox: $('playClueBox'),
+  playClueText: $('playClueText'),
   guessToast: $('guessToast'),
   guessGrid: $('guessGrid'),
   keyboard: $('keyboard'),
@@ -72,6 +74,8 @@ const els = {
   watchBadge: $('watchBadge'),
   watchSubNote: $('watchSubNote'),
   watchTimer: $('watchTimer'),
+  watchClueBox: $('watchClueBox'),
+  watchClueText: $('watchClueText'),
   spectatorHintBox: $('spectatorHintBox'),
   spectatorHintStrip: $('spectatorHintStrip'),
   finishedSelfCard: $('finishedSelfCard'),
@@ -101,6 +105,7 @@ const els = {
   revealCountdown: $('revealCountdown'),
   revealReason: $('revealReason'),
   revealWordTiles: $('revealWordTiles'),
+  revealClueText: $('revealClueText'),
   revealList: $('revealList'),
   revealReactBar: $('revealReactBar'),
   revealNextBtn: $('revealNextBtn'),
@@ -377,6 +382,7 @@ function publicSnapshot() {
     matchId: game.matchId,
     round: game.round,
     wordLength: game.wordLength,
+    wordClue: game.wordClue,
     startingHints: [...game.startingHints],
     halfTimeTriggered: game.halfTimeTriggered,
     activePlayerIds: [...game.activePlayerIds],
@@ -470,7 +476,8 @@ function startRound(targetRound) {
     return;
   }
 
-  const word = pickWord(game.difficulty, game.usedWords);
+  const picked = pickWord(game.difficulty, game.usedWords);
+  const word = picked.word;
   ownerSecretWord = word;
   ownerSecretMatchId = game.matchId;
   ownerSecretRound = targetRound;
@@ -480,6 +487,7 @@ function startRound(targetRound) {
 
   game.round = targetRound;
   game.wordLength = word.length;
+  game.wordClue = picked.clue;
   game.startingHints = buildStartingHints(word, game.difficulty);
   game.halfTimeTriggered = false;
   game.roundReveal = null;
@@ -734,6 +742,7 @@ function finishMatchToSummary() {
   ownerPrivateHalfHints.clear();
 
   game.phase = 'MATCH_SUMMARY';
+  game.wordClue = '';
   game.halfTimeTriggered = false;
   game.roundReveal = null;
   game.remainingMs = 0;
@@ -755,6 +764,7 @@ function backToLobby() {
 
   game.phase = 'LOBBY';
   game.round = 0;
+  game.wordClue = '';
   game.activePlayerIds = [];
   game.usedWords = [];
   game.scores = {};
@@ -1339,11 +1349,15 @@ function renderPlayerPlay() {
   els.playHudRound.textContent = `${game.round}/${game.totalRounds}`;
   const myScore = state.me?.id != null ? (game.scores?.[state.me.id]?.total || 0) : 0;
   els.playHudScore.textContent = String(myScore);
+  els.playClueBox.hidden = !game.wordClue;
+  els.playClueText.textContent = game.wordClue || '';
   renderHintStrip(els.playerHintStrip, localConfirmedHints);
   renderPlayGrid();
 }
 
 function renderWatchView(spectating, myProg) {
+  els.watchClueBox.hidden = !game.wordClue;
+  els.watchClueText.textContent = game.wordClue || '';
   if (spectating) {
     els.watchBadge.textContent = 'SPECTATING';
     els.watchBadge.className = 'pill spec';
@@ -1491,6 +1505,8 @@ function renderRevealView() {
     tile.textContent = ch;
     els.revealWordTiles.appendChild(tile);
   }
+  els.revealClueText.hidden = !game.wordClue;
+  els.revealClueText.textContent = game.wordClue ? `“${game.wordClue}”` : '';
 
   const rows = (rev.results || []).map((r, idx) => ({ key: r.id, ...r, rank: idx + 1 }));
   syncKeyedList(

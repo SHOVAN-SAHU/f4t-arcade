@@ -41,6 +41,7 @@ export const game = {
   matchId: 1,
   round: 0,
   wordLength: 5,
+  wordClue: '',           // Short clue shown during PLAYING / ROUND_REVEAL
   startingHints: [],      // [string | null] length wordLength
   halfTimeTriggered: false,
   activePlayerIds: [],    // Frozen when OWNER starts the match; late joiners spectate until next match

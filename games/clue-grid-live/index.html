@@ -154,6 +154,11 @@
           </div>
         </div>
 
+        <div id="playClueBox" class="clue-box" hidden>
+          <span class="clue-tag">Clue</span>
+          <span id="playClueText" class="clue-text"></span>
+        </div>
+
         <div class="hint-strip-wrap">
           <span class="hint-lbl">Hints</span>
           <div id="playerHintStrip" class="hint-strip"></div>
@@ -174,6 +179,11 @@
             <span id="watchBadge" class="pill spec">SPECTATING</span>
             <span id="watchSubNote" class="watch-sub">Locked until next game</span>
             <span id="watchTimer" class="watch-timer">60s</span>
+          </div>
+
+          <div id="watchClueBox" class="clue-box compact" hidden>
+            <span class="clue-tag">Clue</span>
+            <span id="watchClueText" class="clue-text"></span>
           </div>
 
           <div id="spectatorHintBox" class="hint-strip-wrap compact" hidden>
@@ -244,6 +254,7 @@
           </div>
           <p id="revealReason" class="panel-sub">All players finished!</p>
           <div id="revealWordTiles" class="reveal-word-tiles"></div>
+          <p id="revealClueText" class="reveal-clue" hidden></p>
 
           <div id="revealList" class="reveal-list"></div>
 
