@@ -126,6 +126,10 @@ export function createAudioManager() {
         tone({ type: 'triangle', freq: 880, duration: 0.17, volume: 0.09 });
       }
     },
+    playHintChime() {
+      tone({ type: 'triangle', freq: 587.33, duration: 0.09, volume: 0.065, delay: 0 });
+      tone({ type: 'sine', freq: 880, duration: 0.14, volume: 0.07, delay: 0.07 });
+    },
     playReact() {
       tone({ type: 'sine', freq: 640, endFreq: 900, duration: 0.06, volume: 0.035 });
     },

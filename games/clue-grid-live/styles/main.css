@@ -635,6 +635,13 @@ button:hover:not(:disabled) {
   color: #6ee7b7;
 }
 
+.hint-tile.revealed.bonus {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--accent-2);
+  color: #fde68a;
+  animation: cellPop 0.24s ease;
+}
+
 /* Guess Grid */
 .grid-stage {
   position: relative;

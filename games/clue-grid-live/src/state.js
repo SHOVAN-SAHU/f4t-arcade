@@ -42,6 +42,7 @@ export const game = {
   round: 0,
   wordLength: 5,
   startingHints: [],      // [string | null] length wordLength
+  halfHintIndex: null,    // Index revealed at 50% round time (or null)
   activePlayerIds: [],    // Frozen when OWNER starts the match; late joiners spectate until next match
   usedWords: [],          // Already-completed round words (populated only on ROUND_REVEAL)
   scores: {},             // { [id]: { total, solved, roundWins, bestRound } }
