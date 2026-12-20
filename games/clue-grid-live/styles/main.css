@@ -638,17 +638,20 @@ button:hover:not(:disabled) {
 /* Guess Grid */
 .grid-stage {
   position: relative;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
+  overflow: hidden;
+  container-type: size;
 }
 
 .guess-toast {
   position: absolute;
-  top: 0;
+  top: 2px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(15, 23, 42, 0.94);
@@ -671,17 +674,21 @@ button:hover:not(:disabled) {
 
 .guess-grid {
   --cols: 5;
+  --gap: 4px;
+  --tile: clamp(18px, min(46px, calc((100cqh - 16px) / 5), calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols))), 46px);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gap);
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  max-width: min(100%, calc(var(--cols) * 44px + (var(--cols) - 1) * 4px));
 }
 
 .guess-row {
   display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(var(--cols), var(--tile));
+  gap: var(--gap);
+  justify-content: center;
 }
 
 .guess-row.shake {
@@ -696,9 +703,8 @@ button:hover:not(:disabled) {
 }
 
 .guess-cell {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  max-height: 44px;
+  width: var(--tile);
+  height: var(--tile);
   min-width: 0;
   border-radius: 7px;
   border: 1.5px solid var(--border);
@@ -706,7 +712,7 @@ button:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(14px, 4vw, 19px);
+  font-size: clamp(12px, calc(var(--tile) * 0.45), 20px);
   font-weight: 800;
   user-select: none;
   transition: border-color 0.1s ease, background 0.15s ease;
@@ -1391,15 +1397,10 @@ button:hover:not(:disabled) {
     font-size: 11px;
   }
   .guess-grid {
-    gap: 3px;
-    max-width: min(100%, calc(var(--cols) * 34px + (var(--cols) - 1) * 3px));
-  }
-  .guess-row {
-    gap: 3px;
+    --gap: 3px;
+    --tile: clamp(18px, min(40px, calc((100cqh - 12px) / 5), calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols))), 40px);
   }
   .guess-cell {
-    max-height: 34px;
-    font-size: 14px;
     border-radius: 5px;
   }
   .keyboard {
@@ -1418,6 +1419,70 @@ button:hover:not(:disabled) {
   }
   .panel-title {
     font-size: 16px;
+  }
+  .focus-color-grid,
+  .focus-color-row {
+    gap: 3px;
+  }
+  .focus-cell {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* Laptop / Desktop (>= 760px): Guessing grid on the left, HUD & keyboard on the right */
+@media (min-width: 760px) {
+  .play-view {
+    max-width: 820px;
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) minmax(250px, 1.12fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px 16px;
+    align-items: stretch;
+  }
+  .play-view .hint-strip-wrap {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .play-view .grid-stage {
+    grid-column: 1;
+    grid-row: 2;
+    height: 100%;
+    align-self: stretch;
+  }
+  .play-view .play-hud {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+  .play-view .keyboard {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    background: rgba(20, 26, 38, 0.6);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    gap: 5px;
+  }
+  .play-view .kb-row {
+    gap: 4px;
+  }
+  .play-view .kb-key {
+    height: 36px;
+    font-size: 12px;
+  }
+}
+
+@media (min-width: 760px) and (max-height: 400px) {
+  .play-view .keyboard {
+    padding: 6px;
+    gap: 4px;
+  }
+  .play-view .kb-key {
+    height: 32px;
   }
 }
 
