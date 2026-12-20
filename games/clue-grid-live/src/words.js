@@ -98,9 +98,7 @@ export function pickWord(difficulty, usedWords = []) {
   const used = new Set(Array.isArray(usedWords) ? usedWords : Array.from(usedWords || []));
   const available = bank.filter((w) => !used.has(w));
   const pool = available.length > 0 ? available : bank;
-  const word = pool[Math.floor(Math.random() * pool.length)];
-  console.log(word)
-  return word
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /**
