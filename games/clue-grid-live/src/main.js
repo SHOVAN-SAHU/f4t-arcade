@@ -137,6 +137,7 @@ let ownerSecretMatchId = 0;
 let ownerSecretRound = 0;
 let ownerSolveOrder = 0;
 const ownerPrivateGuesses = new Map(); // String(id) -> Array<guessResultPayload>
+const ownerPrivateHalfHints = new Map(); // String(id) -> HALF_HINT payload
 let ownerRoundTimer = null;
 let ownerHalfHintTimer = null;
 let ownerRevealTimer = null;
@@ -146,6 +147,7 @@ let ownerRevealEndPerf = 0;
 
 // --- Local client UI & round state ---
 let localRoundKey = '';
+let localBonusHint = null;
 let lastNotifiedHalfHintKey = '';
 let localTyped = '';
 let localSubmittedRows = []; // [{ guess, pattern, solved, pointsEarned, finishOrder }]
@@ -262,6 +264,7 @@ function reconcileRole() {
     ownerSecretWord = '';
     ownerSecretRound = 0;
     ownerPrivateGuesses.clear();
+    ownerPrivateHalfHints.clear();
   }
 
   return { nowOwner, promoted, demoted };
@@ -317,13 +320,13 @@ function showNotice(text, ms = 4200) {
   }, ms);
 }
 
-function showToast(text, shakeRow = false) {
+function showToast(text, shakeRow = false, durationMs = 1500) {
   els.guessToast.textContent = text;
   els.guessToast.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     els.guessToast.classList.remove('show');
-  }, 1500);
+  }, durationMs);
 
   if (shakeRow) {
     const rowIdx = localSubmittedRows.length;
@@ -375,7 +378,7 @@ function publicSnapshot() {
     round: game.round,
     wordLength: game.wordLength,
     startingHints: [...game.startingHints],
-    halfHintIndex: game.halfHintIndex,
+    halfTimeTriggered: game.halfTimeTriggered,
     activePlayerIds: [...game.activePlayerIds],
     usedWords: [...game.usedWords],
     scores: game.scores,
@@ -473,11 +476,12 @@ function startRound(targetRound) {
   ownerSecretRound = targetRound;
   ownerSolveOrder = 0;
   ownerPrivateGuesses.clear();
+  ownerPrivateHalfHints.clear();
 
   game.round = targetRound;
   game.wordLength = word.length;
   game.startingHints = buildStartingHints(word, game.difficulty);
-  game.halfHintIndex = null;
+  game.halfTimeTriggered = false;
   game.roundReveal = null;
   game.progressByPlayer = {};
 
@@ -525,39 +529,49 @@ function startRound(targetRound) {
 
 function revealHalfTimeHint(expectedRound) {
   if (!isOwner() || game.phase !== 'PLAYING' || ownerSecretRound !== expectedRound) return;
-  if (!ownerSecretWord || game.halfHintIndex != null) return;
+  if (!ownerSecretWord || game.halfTimeTriggered) return;
 
-  const blankIndices = [];
-  for (let i = 0; i < game.startingHints.length; i++) {
-    if (!game.startingHints[i]) blankIndices.push(i);
-  }
-  // Always keep at least 1 unrevealed letter
-  if (blankIndices.length <= 1) return;
+  game.halfTimeTriggered = true;
 
-  // Prefer a blank position that the fewest active still-playing players have already solved
-  let minSolved = Infinity;
-  let bestIndices = [];
-  for (const idx of blankIndices) {
-    let solvedCount = 0;
-    for (const pid of game.activePlayerIds) {
-      if (!isPlayerOnline(pid)) continue;
-      const prog = game.progressByPlayer[pid];
-      if (!prog || prog.status !== 'PLAYING') continue;
-      if (prog.rows.some((r) => r[idx] === 'G')) solvedCount++;
+  for (const pid of game.activePlayerIds) {
+    if (!isPlayerOnline(pid)) continue;
+    const prog = game.progressByPlayer[pid];
+    if (!prog || prog.status !== 'PLAYING') continue;
+
+    const remaining = [];
+    for (let i = 0; i < ownerSecretWord.length; i++) {
+      if (game.startingHints[i]) continue;
+      if (prog.rows.some((r) => r[i] === 'G')) continue;
+      remaining.push(i);
     }
-    if (solvedCount < minSolved) {
-      minSolved = solvedCount;
-      bestIndices = [idx];
-    } else if (solvedCount === minSolved) {
-      bestIndices.push(idx);
+
+    let payload;
+    if (remaining.length <= 1) {
+      payload = {
+        type: 'HALF_HINT',
+        matchId: game.matchId,
+        round: game.round,
+        skipped: true,
+      };
+    } else {
+      const chosen = remaining[Math.floor(Math.random() * remaining.length)];
+      payload = {
+        type: 'HALF_HINT',
+        matchId: game.matchId,
+        round: game.round,
+        skipped: false,
+        index: chosen,
+        letter: ownerSecretWord[chosen],
+      };
+    }
+
+    ownerPrivateHalfHints.set(String(pid), payload);
+    if (sameId(pid, state.me?.id)) {
+      applyPrivateHalfHint(payload);
+    } else {
+      bridge.sendTcp(pid, payload);
     }
   }
-
-  const chosen = bestIndices[Math.floor(Math.random() * bestIndices.length)];
-  if (chosen == null) return;
-
-  game.startingHints[chosen] = ownerSecretWord[chosen];
-  game.halfHintIndex = chosen;
 
   const snap = publicSnapshot();
   broadcastTcp({ type: 'STATE', state: snap });
@@ -717,9 +731,10 @@ function finishMatchToSummary() {
   ownerSecretWord = '';
   ownerSecretRound = 0;
   ownerPrivateGuesses.clear();
+  ownerPrivateHalfHints.clear();
 
   game.phase = 'MATCH_SUMMARY';
-  game.halfHintIndex = null;
+  game.halfTimeTriggered = false;
   game.roundReveal = null;
   game.remainingMs = 0;
   game.notice = '';
@@ -736,6 +751,7 @@ function backToLobby() {
   ownerSecretWord = '';
   ownerSecretRound = 0;
   ownerPrivateGuesses.clear();
+  ownerPrivateHalfHints.clear();
 
   game.phase = 'LOBBY';
   game.round = 0;
@@ -743,7 +759,7 @@ function backToLobby() {
   game.usedWords = [];
   game.scores = {};
   game.progressByPlayer = {};
-  game.halfHintIndex = null;
+  game.halfTimeTriggered = false;
   game.roundReveal = null;
   game.remainingMs = 0;
   game.notice = '';
@@ -793,6 +809,8 @@ function handleOwnerPromotionRecovery() {
 function resetLocalRoundInput() {
   localTyped = '';
   localSubmittedRows = [];
+  localBonusHint = null;
+  lastNotifiedHalfHintKey = '';
   localConfirmedAlpha.clear();
   clearPendingSubmit();
   recomputeConfirmedHints();
@@ -800,6 +818,9 @@ function resetLocalRoundInput() {
 
 function recomputeConfirmedHints() {
   const hints = Array.isArray(game.startingHints) ? [...game.startingHints] : [];
+  if (localBonusHint && localBonusHint.index >= 0 && localBonusHint.index < hints.length) {
+    hints[localBonusHint.index] = localBonusHint.letter;
+  }
   const alpha = new Set();
   for (let i = 0; i < hints.length; i++) {
     if (hints[i]) alpha.add(hints[i]);
@@ -815,6 +836,35 @@ function recomputeConfirmedHints() {
   }
   localConfirmedHints = hints;
   localConfirmedAlpha = alpha;
+}
+
+function applyPrivateHalfHint(data) {
+  if (!data || data.matchId !== game.matchId || data.round !== game.round) return;
+  if (game.phase !== 'PLAYING') return;
+
+  const key = `${data.matchId}:${data.round}:${data.skipped ? 'skip' : data.index}`;
+  const isNew = lastNotifiedHalfHintKey !== key;
+  lastNotifiedHalfHintKey = key;
+
+  if (data.skipped) {
+    if (isNew) {
+      audio.playBackspace();
+      showToast('No hint — only 1 letter left!', false, 2400);
+    }
+    return;
+  }
+
+  const idx = Number(data.index);
+  const letter = typeof data.letter === 'string' ? data.letter.toUpperCase() : '';
+  if (Number.isNaN(idx) || idx < 0 || idx >= game.wordLength || !letter) return;
+
+  localBonusHint = { index: idx, letter };
+  recomputeConfirmedHints();
+  if (isNew) {
+    audio.playHintChime();
+    showToast('Half-time hint unlocked!', false, 2000);
+  }
+  renderAll();
 }
 
 function applyPrivateGuessResult(res) {
@@ -890,7 +940,6 @@ function beginCountdown() {
 function applySnapshot(snap) {
   if (!snap || typeof snap !== 'object') return;
   const prevPhase = game.phase;
-  const prevRoundKey = localRoundKey;
 
   Object.assign(game, snap);
 
@@ -900,18 +949,6 @@ function applySnapshot(snap) {
     resetLocalRoundInput();
   } else {
     recomputeConfirmedHints();
-  }
-
-  const hintKey = `${game.matchId}:${game.round}:${game.halfHintIndex}`;
-  if (
-    game.phase === 'PLAYING' &&
-    nextRoundKey === prevRoundKey &&
-    game.halfHintIndex != null &&
-    lastNotifiedHalfHintKey !== hintKey
-  ) {
-    lastNotifiedHalfHintKey = hintKey;
-    audio.playHintChime();
-    if (!isSpectator()) showToast('Half-time hint unlocked!');
   }
 
   if (game.phase !== 'COUNTDOWN') {
@@ -1073,9 +1110,10 @@ function renderHintStrip(container, hintsArray) {
   for (let i = 0; i < len; i++) {
     const tile = container.children[i];
     const ch = hintsArray?.[i];
+    const isBonus = Boolean(ch) && hintsArray === localConfirmedHints && localBonusHint?.index === i;
     tile.textContent = ch || '_';
     tile.classList.toggle('revealed', Boolean(ch));
-    tile.classList.toggle('bonus', Boolean(ch) && game.halfHintIndex === i);
+    tile.classList.toggle('bonus', isBonus);
   }
 }
 
@@ -1755,6 +1793,10 @@ bridge.on('message', ({ from, data }) => {
           entries: saved,
         });
       }
+      const savedHalf = ownerPrivateHalfHints.get(String(from));
+      if (savedHalf) {
+        bridge.sendTcp(from, savedHalf);
+      }
     }
     return;
   }
@@ -1788,6 +1830,11 @@ bridge.on('message', ({ from, data }) => {
     if (data.matchId === game.matchId && data.round === game.round) {
       applyRecoveredGuesses(data.entries);
     }
+    return;
+  }
+
+  if (data.type === 'HALF_HINT' && fromOwner) {
+    applyPrivateHalfHint(data);
     return;
   }
 
