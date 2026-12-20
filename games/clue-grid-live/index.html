@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Clue Grid Live</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.png" alt="" class="brand-icon" />
+      <span class="brand-title">Clue Grid Live</span>
+      <span id="roundBadge" class="pill muted">Lobby</span>
+      <span id="roleBadge" class="pill muted">—</span>
+    </div>
+    <div class="top-actions">
+      <button id="drawerToggleBtn" type="button" class="btn-ghost mobile-only" title="Players &amp; Leaderboard" aria-label="Players and Leaderboard" hidden>
+        <svg class="btn-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span id="drawerCount">0</span>
+      </button>
+      <button id="endMatchBtn" type="button" class="btn-tiny btn-danger" hidden>End</button>
+      <button id="muteBtn" type="button" class="btn-ghost">Sound: On</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-col">
+      <div id="noticeBanner" class="notice-banner" hidden></div>
+
+      <!-- LOBBY -->
+      <section id="lobbyView" class="view-scroll lobby-view">
+        <div class="card lobby-card">
+          <h1 class="panel-title">Clue Grid Live</h1>
+          <p class="panel-sub">
+            Race to guess the secret word in 5 tries. <span class="c-green">Green</span> = exact match,
+            <span class="c-red">Red</span> = wrong letter.
+          </p>
+          <p id="ownerHint" class="owner-hint" hidden>
+            Tell room members to click your profile to join.
+          </p>
+
+          <div class="setting-grid">
+            <div class="field">
+              <div class="field-head">
+                <label for="diffSelect">Difficulty</label>
+                <div class="info-wrap">
+                  <button type="button" class="info-btn" aria-label="Difficulty details" aria-expanded="false">i</button>
+                  <div class="info-popover align-left" role="tooltip">
+                    <div class="info-title">Difficulty Modes</div>
+                    <div class="info-row"><strong>Easy</strong><span>4–5 letters · 1–2 hints</span></div>
+                    <div class="info-row"><strong>Normal</strong><span>5–6 letters · 1–2 hints</span></div>
+                    <div class="info-row"><strong>Hard</strong><span>6–7 letters · 1 hint</span></div>
+                  </div>
+                </div>
+              </div>
+              <select id="diffSelect">
+                <option value="EASY">Easy</option>
+                <option value="NORMAL" selected>Normal</option>
+                <option value="HARD">Hard</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label for="roundsSelect">Rounds</label>
+                <div class="info-wrap">
+                  <button type="button" class="info-btn" aria-label="Rounds details" aria-expanded="false">i</button>
+                  <div class="info-popover align-center" role="tooltip">
+                    <div class="info-title">Match Length</div>
+                    <p class="info-copy">Words played per match (1, 3, 5, or 10). Highest total score wins.</p>
+                  </div>
+                </div>
+              </div>
+              <select id="roundsSelect">
+                <option value="1">1 Round</option>
+                <option value="3">3 Rounds</option>
+                <option value="5" selected>5 Rounds</option>
+                <option value="10">10 Rounds</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label for="timerSelect">Timer</label>
+                <div class="info-wrap">
+                  <button type="button" class="info-btn" aria-label="Timer details" aria-expanded="false">i</button>
+                  <div class="info-popover align-right" role="tooltip">
+                    <div class="info-title">Round Timer</div>
+                    <p class="info-copy">Time limit per word. Faster solves &amp; fewer tries earn bonus points.</p>
+                  </div>
+                </div>
+              </div>
+              <select id="timerSelect">
+                <option value="45">45s</option>
+                <option value="60" selected>60s</option>
+                <option value="90">90s</option>
+                <option value="120">120s</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="roster-box">
+            <div class="roster-head">
+              <span>Players Ready</span>
+              <strong id="lobbyPlayerCount">0</strong>
+            </div>
+            <div id="lobbyRoster" class="roster-chips"></div>
+          </div>
+
+          <div class="panel-actions">
+            <button id="startMatchBtn" type="button" class="btn-primary" hidden>Start Match</button>
+            <p id="guestLobbyWait" class="wait-note">Waiting for host to start the match…</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- COUNTDOWN -->
+      <section id="countdownView" class="view-center" hidden>
+        <div class="card countdown-card">
+          <div id="countdownSpectatorPill" class="pill spec" hidden>SPECTATING</div>
+          <div id="countdownRoundLabel" class="eyebrow">Round 1 of 5</div>
+          <p id="countdownMeta" class="panel-sub">5 Letters · 60s</p>
+          <div class="countdown-circle">
+            <span id="countdownNum">3</span>
+          </div>
+          <div id="countdownHintsPreview" class="hint-strip"></div>
+        </div>
+      </section>
+
+      <!-- ACTIVE PLAYER GUESSING VIEW -->
+      <section id="playerPlayView" class="play-view" hidden>
+        <div class="play-hud">
+          <div class="hud-chip">
+            <span class="hud-lbl">Round</span>
+            <strong id="playHudRound">1/5</strong>
+          </div>
+          <div class="hud-chip timer" id="playTimerChip">
+            <span class="hud-lbl">Time</span>
+            <strong id="playHudTime">60s</strong>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-lbl">Score</span>
+            <strong id="playHudScore">0</strong>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-lbl">Tries</span>
+            <strong id="playHudTries">0/5</strong>
+          </div>
+        </div>
+
+        <div class="hint-strip-wrap">
+          <span class="hint-lbl">Hints</span>
+          <div id="playerHintStrip" class="hint-strip"></div>
+        </div>
+
+        <div class="grid-stage">
+          <div id="guessToast" class="guess-toast" aria-live="polite"></div>
+          <div id="guessGrid" class="guess-grid" aria-label="Word guess grid"></div>
+        </div>
+
+        <div id="keyboard" class="keyboard" aria-label="On-screen keyboard"></div>
+      </section>
+
+      <!-- WAITING-FOR-OTHERS & SPECTATOR LIVE WATCH VIEW -->
+      <section id="watchView" class="watch-view" hidden>
+        <div class="watch-header">
+          <div class="watch-title-row">
+            <span id="watchBadge" class="pill spec">SPECTATING</span>
+            <span id="watchSubNote" class="watch-sub">Locked until next game</span>
+            <span id="watchTimer" class="watch-timer">60s</span>
+          </div>
+
+          <div id="spectatorHintBox" class="hint-strip-wrap compact" hidden>
+            <span class="hint-lbl">Start Hints</span>
+            <div id="spectatorHintStrip" class="hint-strip"></div>
+          </div>
+
+          <div id="finishedSelfCard" class="finished-self-card" hidden>
+            <div class="finished-self-meta">
+              <strong id="finishedSelfTitle">Solved!</strong>
+              <span id="finishedSelfPoints">+0 pts</span>
+            </div>
+            <div id="finishedSelfMiniGrid" class="mini-color-grid self"></div>
+          </div>
+
+          <div class="watch-controls-row">
+            <div class="watch-tabs" role="tablist">
+              <button id="tabAllBtn" type="button" class="tab-btn active">All Players</button>
+              <button id="tabFocusBtn" type="button" class="tab-btn">Focus</button>
+              <button id="tabBoardBtn" type="button" class="tab-btn">Leaderboard</button>
+            </div>
+            <div id="watchReactBar" class="react-inline" aria-label="Emoji reactions">
+              <button type="button" class="react-btn" data-emoji="🔥" title="Fire">🔥</button>
+              <button type="button" class="react-btn" data-emoji="👏" title="Clap">👏</button>
+              <button type="button" class="react-btn" data-emoji="😱" title="Whoa">😱</button>
+              <button type="button" class="react-btn" data-emoji="😂" title="Haha">😂</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="watch-body">
+          <div id="watchAllPane" class="watch-pane">
+            <div id="watchPlayersGrid" class="watch-players-grid"></div>
+          </div>
+
+          <div id="watchFocusPane" class="watch-pane" hidden>
+            <div class="focus-nav">
+              <button id="focusBackBtn" type="button" class="btn-tiny">← Back</button>
+              <div class="focus-step-btns">
+                <button id="focusPrevBtn" type="button" class="btn-tiny">◀ Prev</button>
+                <button id="focusNextBtn" type="button" class="btn-tiny">Next ▶</button>
+              </div>
+            </div>
+            <div class="focus-card">
+              <div class="focus-player-head">
+                <div id="focusProfileSlot" class="focus-profile"></div>
+                <div class="focus-status-col">
+                  <span id="focusStatusPill" class="pill muted">Playing</span>
+                  <strong id="focusPointsText">0 pts</strong>
+                </div>
+              </div>
+              <div id="focusColorGrid" class="focus-color-grid"></div>
+            </div>
+          </div>
+
+          <div id="watchBoardPane" class="watch-pane" hidden>
+            <div id="watchBoardList" class="board-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ROUND REVEAL -->
+      <section id="revealView" class="view-scroll" hidden>
+        <div class="card reveal-card">
+          <div class="reveal-top">
+            <span id="revealEyebrow" class="eyebrow">Round 1 of 5</span>
+            <span id="revealCountdown" class="pill muted">Next in 5s</span>
+          </div>
+          <p id="revealReason" class="panel-sub">All players finished!</p>
+          <div id="revealWordTiles" class="reveal-word-tiles"></div>
+
+          <div id="revealList" class="reveal-list"></div>
+
+          <div class="reveal-footer">
+            <div id="revealReactBar" class="react-inline">
+              <button type="button" class="react-btn" data-emoji="🔥" title="Fire">🔥</button>
+              <button type="button" class="react-btn" data-emoji="👏" title="Clap">👏</button>
+              <button type="button" class="react-btn" data-emoji="😱" title="Whoa">😱</button>
+              <button type="button" class="react-btn" data-emoji="😂" title="Haha">😂</button>
+            </div>
+            <button id="revealNextBtn" type="button" class="btn-primary btn-sm" hidden>Next Now</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MATCH SUMMARY / PODIUM -->
+      <section id="summaryView" class="view-scroll" hidden>
+        <div class="card summary-card">
+          <div id="summaryEyebrow" class="eyebrow">Match Complete</div>
+          <h2 class="panel-title">Final Podium</h2>
+          <div id="podiumList" class="podium-list"></div>
+          <div class="panel-actions">
+            <button id="newGameBtn" type="button" class="btn-primary" hidden>Start New Game</button>
+            <button id="backLobbyBtn" type="button" class="btn-secondary" hidden>Back to Lobby</button>
+            <p id="guestSummaryWait" class="wait-note" hidden>Waiting for host to start a new game…</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Floating Emoji Reactions -->
+      <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
+    </section>
+
+    <!-- Toggleable Compact Drawer / Desktop Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <h2>Live Race &amp; Board</h2>
+        <button id="drawerCloseBtn" type="button" class="btn-tiny mobile-only">✕</button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="board-block">
+          <h3>Leaderboard</h3>
+          <div id="drawerBoardList" class="board-list"></div>
+        </div>
+
+        <div class="board-block">
+          <h3>Progress Grids</h3>
+          <div id="drawerGridsList" class="drawer-grids-list"></div>
+        </div>
+
+        <div id="drawerSpectatorsBlock" class="board-block" hidden>
+          <h3>Spectators (<span id="drawerSpecCount">0</span>)</h3>
+          <div id="drawerSpectatorsList" class="spec-list"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Minimized Floating Window View -->
+  <div id="miniView" class="mini-view">
+    <div class="mini-top">
+      <span class="mini-dot"></span>
+      <strong>Clue Grid Live</strong>
+      <span class="mini-muted">Muted</span>
+    </div>
+    <div class="mini-score-row">
+      <span id="miniMetricLabel">Score</span>
+      <strong id="miniMetricValue">0</strong>
+    </div>
+    <div id="miniStatus" class="mini-status">In lobby</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
