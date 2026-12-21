@@ -55,6 +55,7 @@ const els = {
   roleBadge: $('roleBadge'),
   rosterToggleBtn: $('rosterToggleBtn'),
   rosterCountPill: $('rosterCountPill'),
+  reactToggleBtn: $('reactToggleBtn'),
   muteBtn: $('muteBtn'),
 
   hudStrip: $('hudStrip'),
@@ -66,9 +67,9 @@ const els = {
   noticeBanner: $('noticeBanner'),
   phaseBanner: $('phaseBanner'),
   nameplatesLayer: $('nameplatesLayer'),
+  mapCloseBtn: $('mapCloseBtn'),
 
   ghostCamBar: $('ghostCamBar'),
-  camAllBtn: $('camAllBtn'),
   camPrevBtn: $('camPrevBtn'),
   camLabel: $('camLabel'),
   camNextBtn: $('camNextBtn'),
@@ -166,6 +167,7 @@ let wasMovingLastFrame = false;
 let lastLocalCheckTs = 0;
 let lastLocalTauntTs = 0;
 let lastReactTs = 0;
+let reactionsEnabled = true;
 let lastCountdownStepBeep = -1;
 
 // Phase timing anchors (relative durations synced by OWNER; anchored locally per browser)
@@ -327,6 +329,7 @@ function showNotice(text, ms = 3600) {
 }
 
 function showReaction(emoji) {
+  if (!reactionsEnabled) return;
   const el = document.createElement('div');
   el.className = 'reaction-bubble';
   el.textContent = emoji;
@@ -440,9 +443,17 @@ function broadcastTcp(data) {
   bridge.sendTcp(targets, data);
 }
 
-function broadcastState() {
+function takeSnapshotAndClearNotice() {
+  const snap = publicSnapshot();
+  game.notice = '';
+  return snap;
+}
+
+function broadcastState(applyLocally = false) {
   if (!isOwner()) return;
-  broadcastTcp({ type: 'STATE', state: publicSnapshot() });
+  const snap = takeSnapshotAndClearNotice();
+  broadcastTcp({ type: 'STATE', state: snap });
+  if (applyLocally) applySnapshot(snap, true);
 }
 
 // --- Lobby Slot Management ---
@@ -805,7 +816,7 @@ function buildRoundActorsAndStart() {
   clientPhaseEndPerf = performance.now() + game.remainingMs;
   engine.syncActorsFromGame(game.actors, state.me?.id);
 
-  const snap = publicSnapshot();
+  const snap = takeSnapshotAndClearNotice();
   broadcastTcp({ type: 'START_ROUND', state: snap });
   applySnapshot(snap, true);
   audio.playCountdown(3);
@@ -847,7 +858,7 @@ function transitionToSeeking() {
   }
 
   game.notice = 'Seekers released! Find the hidden props!';
-  const snap = publicSnapshot();
+  const snap = takeSnapshotAndClearNotice();
   broadcastTcp({ type: 'PHASE_SEEK', state: snap });
   applySnapshot(snap, true);
   audio.playCountdown(0);
@@ -909,7 +920,7 @@ function endRound(winner, reason) {
   game.remainingMs = 0;
   game.notice = '';
 
-  const snap = publicSnapshot();
+  const snap = takeSnapshotAndClearNotice();
   broadcastTcp({ type: 'ROUND_END', state: snap });
   applySnapshot(snap, true);
 }
@@ -1529,7 +1540,9 @@ function applySnapshot(snap, fromSelfOwner = false) {
       ? game.actors?.[state.me.id]
       : null;
 
+  const snapNotice = snap.notice || '';
   Object.assign(game, snap);
+  game.notice = '';
   engine.loadMap(game.mapId, game.seed);
 
   const now = performance.now();
@@ -1566,6 +1579,7 @@ function applySnapshot(snap, fromSelfOwner = false) {
       if (prevToken !== game.roundToken) {
         engine.resetEffects();
         engine.setGhostCameraMode('FOLLOW', null);
+        engine.setHiderMapOpen(false);
         clearNameplates();
         lastLocalCheckTs = 0;
         lastLocalTauntTs = 0;
@@ -1579,6 +1593,7 @@ function applySnapshot(snap, fromSelfOwner = false) {
     ensureValidGhostTarget();
   } else {
     releaseAllInputs();
+    engine.setHiderMapOpen(false);
     clearNameplates();
     if (game.phase === 'ROUND_END' && prevPhase !== 'ROUND_END') {
       const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
@@ -1589,8 +1604,8 @@ function applySnapshot(snap, fromSelfOwner = false) {
     }
   }
 
-  if (game.notice) {
-    showNotice(game.notice, 3500);
+  if (snapNotice) {
+    showNotice(snapNotice, 3500);
   }
 
   renderAll();
@@ -1649,8 +1664,11 @@ function renderAll() {
 
   // Touch & Action Controls
   const cam = engine.getGhostCameraState();
-  els.joystickZone.hidden = !(isPlayingActive || (isGhost && cam.mode !== 'ALL'));
-  els.actionPad.hidden = !isPlayingActive;
+  const hiderBigMap = Boolean(isPlayingActive && myActor.team === 'HIDER' && engine.isHiderMapOpen());
+  const bigMapOpen = hiderBigMap || (isGhost && cam.mode === 'ALL');
+
+  els.joystickZone.hidden = !((isPlayingActive && !hiderBigMap) || (isGhost && cam.mode !== 'ALL'));
+  els.actionPad.hidden = !isPlayingActive || hiderBigMap;
 
   if (isPlayingActive) {
     const isHider = myActor.team === 'HIDER';
@@ -1667,14 +1685,19 @@ function renderAll() {
       els.lockBtn.classList.toggle('locked', Boolean(myActor.locked));
       els.tauntBtn.disabled = p !== 'SEEKING';
     } else {
+      if (engine.isHiderMapOpen()) engine.setHiderMapOpen(false);
       els.checkBtn.disabled = p !== 'SEEKING' || myActor.stunMs > 0;
     }
+  } else if (engine.isHiderMapOpen()) {
+    engine.setHiderMapOpen(false);
   }
 
-  // Ghost camera & reactions
-  els.ghostCamBar.hidden = !isGhost;
+  els.mapCloseBtn.hidden = !( (p === 'HIDING' || p === 'SEEKING') && bigMapOpen );
+
+  // Ghost camera & reactions (hide camera switcher while Big Map overview is open)
+  els.ghostCamBar.hidden = !isGhost || cam.mode === 'ALL';
   els.reactBar.hidden = !isGhost;
-  if (isGhost) renderGhostBar();
+  if (isGhost && cam.mode !== 'ALL') renderGhostBar();
 
   if (p === 'LOBBY') renderLobby();
   else if (p === 'ROUND_END') renderRoundEnd();
@@ -1686,10 +1709,7 @@ function renderAll() {
 
 function renderGhostBar() {
   const cam = engine.getGhostCameraState();
-  els.camAllBtn.classList.toggle('active', cam.mode === 'ALL');
-  if (cam.mode === 'ALL') {
-    els.camLabel.textContent = 'All Rooms';
-  } else if (cam.mode === 'FREE') {
+  if (cam.mode === 'FREE') {
     els.camLabel.textContent = 'Ghost Free Roam';
   } else {
     const target = cam.followId != null ? game.actors[cam.followId] : null;
@@ -2183,13 +2203,19 @@ function syncNameplates() {
   const visibleKeys = new Set();
 
   for (const np of list) {
-    const key = String(np.id);
+    const key = np.isSelf ? '__self__' : String(np.id);
     visibleKeys.add(key);
     let entry = nameplateEls.get(key);
     if (!entry) {
       const tag = document.createElement('div');
       tag.className = 'nameplate-tag';
-      if (np.isBot) {
+      if (np.isSelf) {
+        tag.classList.add('self-tag');
+        const span = document.createElement('span');
+        span.className = 'self-name-pill';
+        span.textContent = 'You';
+        tag.appendChild(span);
+      } else if (np.isBot) {
         const span = document.createElement('span');
         span.style.fontSize = '10px';
         span.style.fontWeight = '800';
@@ -2214,7 +2240,9 @@ function syncNameplates() {
       nameplateEls.set(key, entry);
     }
 
+    entry.el.classList.toggle('self-tag', Boolean(np.isSelf));
     entry.el.classList.toggle('ghost-tag', np.team === 'GHOST');
+    entry.el.classList.toggle('seeker-tag', np.team === 'SEEKER');
     entry.el.hidden = false;
     entry.el.style.left = `${offX + (np.sx / VIEW_SIZE) * cRect.width}px`;
     entry.el.style.top = `${offY + (np.sy / VIEW_SIZE) * cRect.height}px`;
@@ -2222,6 +2250,21 @@ function syncNameplates() {
 
   for (const [key, entry] of nameplateEls) {
     if (!visibleKeys.has(key)) entry.el.hidden = true;
+  }
+
+  // Place red X close button outside the top-right corner of the big map
+  if (!els.mapCloseBtn.hidden) {
+    const wrapRect2 = els.nameplatesLayer.getBoundingClientRect();
+    const cRect2 = canvasEl.getBoundingClientRect();
+    if (cRect2.width && cRect2.height) {
+      const ov = engine.getOverviewRect();
+      const ox2 = cRect2.left - wrapRect2.left;
+      const oy2 = cRect2.top - wrapRect2.top;
+      const rightEdge = ox2 + ((ov.offX + ov.mapW) / VIEW_SIZE) * cRect2.width;
+      const topAbove = oy2 + ((ov.offY - 6) / VIEW_SIZE) * cRect2.height;
+      els.mapCloseBtn.style.left = `${rightEdge}px`;
+      els.mapCloseBtn.style.top = `${Math.max(28, topAbove)}px`;
+    }
   }
 }
 
@@ -2377,7 +2420,10 @@ function handleParticipantsChanged() {
 
   if (game.phase === 'LOBBY') {
     syncSlotsWithRoster();
+    const ownerNotice = game.notice;
     if (state.ready || promoted) broadcastState();
+    else game.notice = '';
+    if (ownerNotice) showNotice(ownerNotice, 3500);
     renderAll();
     return;
   }
@@ -2404,8 +2450,7 @@ function handleParticipantsChanged() {
         game.actors = {};
         syncSlotsWithRoster();
         game.notice = 'Previous host left — returned to lobby cleanly.';
-        broadcastState();
-        renderAll();
+        broadcastState(true);
         return;
       }
       if (activeHiders === 0) {
@@ -2419,11 +2464,15 @@ function handleParticipantsChanged() {
     }
 
     if (changed || promoted) {
+      const ownerNotice = game.notice;
       engine.syncActorsFromGame(game.actors, state.me?.id);
       broadcastState();
+      if (ownerNotice) showNotice(ownerNotice, 3500);
     }
   } else if (promoted) {
+    const ownerNotice = game.notice;
     broadcastState();
+    if (ownerNotice) showNotice(ownerNotice, 3500);
   }
 
   renderAll();
@@ -2579,8 +2628,10 @@ bridge.on('message', ({ from, data }) => {
 
   if (data.type === 'REACT' && typeof data.emoji === 'string') {
     if ((game.phase === 'HIDING' || game.phase === 'SEEKING' || game.phase === 'ROUND_END') && ALLOWED_EMOJIS.includes(data.emoji)) {
-      showReaction(data.emoji);
-      audio.playReact();
+      if (reactionsEnabled) {
+        showReaction(data.emoji);
+        audio.playReact();
+      }
     }
   }
 });
@@ -2661,8 +2712,7 @@ function returnToLobby() {
   game.roundSummary = null;
   game.notice = '';
   syncSlotsWithRoster();
-  broadcastState();
-  applySnapshot(publicSnapshot(), true);
+  broadcastState(true);
 }
 
 function startNewSeason() {
@@ -2675,8 +2725,7 @@ function startNewSeason() {
   game.phase = 'LOBBY';
   game.notice = `Started Game ${game.season}!`;
   syncSlotsWithRoster();
-  broadcastState();
-  applySnapshot(publicSnapshot(), true);
+  broadcastState(true);
 }
 
 els.backLobbyBtn.addEventListener('click', returnToLobby);
@@ -2684,29 +2733,12 @@ els.seasonLobbyBtn.addEventListener('click', returnToLobby);
 els.viewSeasonBtn.addEventListener('click', () => {
   if (!isOwner()) return;
   game.phase = 'SEASON_SUMMARY';
-  broadcastState();
-  applySnapshot(publicSnapshot(), true);
+  broadcastState(true);
 });
 els.newSeasonBtn.addEventListener('click', startNewSeason);
 els.drawerNewSeasonBtn.addEventListener('click', startNewSeason);
 
 // Ghost Camera Buttons
-els.camAllBtn.addEventListener('click', () => {
-  const cam = engine.getGhostCameraState();
-  if (cam.mode === 'ALL') {
-    engine.setGhostCameraMode('FOLLOW', cam.followId);
-    ensureValidGhostTarget();
-  } else {
-    engine.setGhostCameraMode('ALL');
-  }
-  const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
-  if (myActor && (myActor.team === 'GHOST' || !myActor.alive)) {
-    myActor.ghostVisible = false;
-    engine.applyRemoteTelemetry(myActor.id, myActor, true);
-    sendTcpStopOrState(myActor);
-  }
-  renderAll();
-});
 els.camPrevBtn.addEventListener('click', () => {
   cycleGhostTarget(-1);
   const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
@@ -2803,6 +2835,90 @@ els.joystickZone.addEventListener('pointercancel', (e) => {
   if (joyPointerId === e.pointerId) resetJoystick();
 });
 
+function toggleBigMap(forceState = null) {
+  if (game.phase !== 'HIDING' && game.phase !== 'SEEKING') return;
+  const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
+  if (!myActor) return;
+
+  if (myActor.team === 'HIDER' && myActor.alive) {
+    const next = forceState != null ? Boolean(forceState) : !engine.isHiderMapOpen();
+    engine.setHiderMapOpen(next);
+    if (next) releaseAllInputs();
+    renderAll();
+    return;
+  }
+
+  if (myActor.team === 'GHOST' || !myActor.alive) {
+    const cam = engine.getGhostCameraState();
+    const open = cam.mode === 'ALL';
+    const nextOpen = forceState != null ? Boolean(forceState) : !open;
+    if (nextOpen) {
+      engine.setGhostCameraMode('ALL');
+      releaseAllInputs();
+    } else {
+      engine.setGhostCameraMode('FOLLOW', cam.followId);
+      ensureValidGhostTarget();
+    }
+    myActor.ghostVisible = false;
+    engine.applyRemoteTelemetry(myActor.id, myActor, true);
+    sendTcpStopOrState(myActor);
+    renderAll();
+  }
+}
+
+els.mapCloseBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  toggleBigMap(false);
+});
+
+// Clicking/tapping directly on the corner minimap opens the big map for both Hiders and Ghosts
+canvasEl.addEventListener('pointerdown', (e) => {
+  if (game.phase !== 'HIDING' && game.phase !== 'SEEKING') return;
+  const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
+  if (!myActor) return;
+  const isHider = myActor.team === 'HIDER' && myActor.alive;
+  const isGhost = myActor.team === 'GHOST' || !myActor.alive;
+  if (!isHider && !isGhost) return;
+
+  // When big map is already open, use the attached Close button (or M) rather than minimap bounds
+  if (isHider && engine.isHiderMapOpen()) return;
+  if (isGhost && engine.getGhostCameraState().mode === 'ALL') return;
+
+  const rect = canvasEl.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const cx = ((e.clientX - rect.left) / rect.width) * VIEW_SIZE;
+  const cy = ((e.clientY - rect.top) / rect.height) * VIEW_SIZE;
+  const mm = engine.getMinimapRect();
+  if (cx >= mm.ox - 6 && cx <= mm.ox + mm.mmW + 6 && cy >= mm.oy - 6 && cy <= mm.oy + mm.mmH + 6) {
+    e.preventDefault();
+    toggleBigMap(true);
+  }
+});
+
+// Show pointer cursor when hovering the clickable minimap for Hiders & Ghosts
+canvasEl.addEventListener('pointermove', (e) => {
+  if (game.phase !== 'HIDING' && game.phase !== 'SEEKING') {
+    canvasEl.style.cursor = 'default';
+    return;
+  }
+  const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
+  const canOpen =
+    myActor &&
+    ((myActor.team === 'HIDER' && myActor.alive && !engine.isHiderMapOpen()) ||
+     ((myActor.team === 'GHOST' || !myActor.alive) && engine.getGhostCameraState().mode !== 'ALL'));
+  if (!canOpen) {
+    canvasEl.style.cursor = 'default';
+    return;
+  }
+  const rect = canvasEl.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const cx = ((e.clientX - rect.left) / rect.width) * VIEW_SIZE;
+  const cy = ((e.clientY - rect.top) / rect.height) * VIEW_SIZE;
+  const mm = engine.getMinimapRect();
+  const over = cx >= mm.ox - 6 && cx <= mm.ox + mm.mmW + 6 && cy >= mm.oy - 6 && cy <= mm.oy + mm.mmH + 6;
+  canvasEl.style.cursor = over ? 'pointer' : 'default';
+});
+
 // Keyboard Controls
 window.addEventListener('keydown', (e) => {
   if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
@@ -2814,12 +2930,16 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
       if (myActor?.team === 'SEEKER') triggerCheck();
-      else if (myActor?.team === 'HIDER') triggerDisguiseCycle();
+      else if (myActor?.team === 'HIDER' && !engine.isHiderMapOpen()) triggerDisguiseCycle();
     }
   } else if (e.code === 'KeyL') {
-    triggerLockToggle();
+    const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
+    if (myActor?.team === 'HIDER' && !engine.isHiderMapOpen()) triggerLockToggle();
   } else if (e.code === 'KeyT') {
-    triggerTaunt();
+    const myActor = state.me?.id != null ? game.actors[state.me.id] : null;
+    if (myActor?.team === 'HIDER' && !engine.isHiderMapOpen()) triggerTaunt();
+  } else if (e.code === 'KeyM') {
+    toggleBigMap();
   }
 });
 
@@ -2970,9 +3090,19 @@ els.guideModal.addEventListener('click', (e) => {
   if (e.target === els.guideModal) els.guideModal.hidden = true;
 });
 
-// Drawer & Mute UI
+// Drawer, Reaction Visibility & Mute UI
 els.rosterToggleBtn.addEventListener('click', () => els.drawer.classList.toggle('open'));
 els.drawerCloseBtn.addEventListener('click', () => els.drawer.classList.remove('open'));
+els.reactToggleBtn.addEventListener('click', () => {
+  reactionsEnabled = !reactionsEnabled;
+  els.reactToggleBtn.textContent = reactionsEnabled ? 'React: On' : 'React: Off';
+  els.reactToggleBtn.classList.toggle('is-off', !reactionsEnabled);
+  els.reactToggleBtn.setAttribute('aria-pressed', String(reactionsEnabled));
+  els.reactionLayer.hidden = !reactionsEnabled;
+  if (!reactionsEnabled) {
+    els.reactionLayer.innerHTML = '';
+  }
+});
 els.muteBtn.addEventListener('click', () => {
   const muted = audio.toggleUserMute();
   els.muteBtn.textContent = muted ? 'Sound: Off' : 'Sound: On';

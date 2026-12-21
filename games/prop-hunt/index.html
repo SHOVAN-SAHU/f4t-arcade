@@ -17,9 +17,10 @@
     <div class="top-actions">
       <button id="rosterToggleBtn" type="button" class="btn-ghost drawer-toggle">
         <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span>Roster</span>
+        <span class="btn-label">Roster</span>
         <span id="rosterCountPill" class="count-chip">0</span>
       </button>
+      <button id="reactToggleBtn" type="button" class="btn-ghost" title="Show or hide floating reactions" aria-pressed="true">React: On</button>
       <button id="muteBtn" type="button" class="btn-ghost">Sound: On</button>
     </div>
   </header>
@@ -54,9 +55,11 @@
         <div id="noticeBanner" class="notice-banner" hidden></div>
         <div id="phaseBanner" class="phase-banner" hidden></div>
 
+        <!-- Close Big Map button (only X on red background, outside top-right corner of map) -->
+        <button id="mapCloseBtn" type="button" class="map-close-btn" title="Close Map" aria-label="Close Map" hidden>✕</button>
+
         <!-- Ghost / Spectator Camera Controls -->
         <div id="ghostCamBar" class="ghost-cam-bar" hidden>
-          <button id="camAllBtn" type="button" class="cam-btn">All</button>
           <button id="camPrevBtn" type="button" class="cam-btn" aria-label="Previous Player">◀</button>
           <span id="camLabel" class="cam-label">Spectating</span>
           <button id="camNextBtn" type="button" class="cam-btn" aria-label="Next Player">▶</button>
@@ -336,6 +339,7 @@
                       <li><strong>Disguise (E / Space):</strong> Morph into a prop that fits the room you are in (chair, plant, lamp, mug, crate, stool, box, and more). Moving causes slight wobble and tiny dust puffs.</li>
                       <li><strong>Lock (L):</strong> Freeze neatly in place aligned like real furniture so you don't shift accidentally.</li>
                       <li><strong>Taunt (T):</strong> Use any time during Seeking (8s cooldown) for <strong>+25 pts</strong>. Emits a sound/ripple hint.</li>
+                      <li><strong>Minimap &amp; Full Map (M):</strong> Hiders see live red Seeker dots on the corner minimap. Click the minimap (or press <code>M</code>) to open the full building view and track Seekers &amp; teammates—close the map to move again.</li>
                       <li><strong>Auto-Signal (~18s):</strong> If you stay hidden for ~18s, you only emit a soft squeak ripple when Seekers are far away (&gt;260 units). It automatically stays silent whenever a Seeker is nearby!</li>
                     </ul>
                   </li>
@@ -346,7 +350,7 @@
                       <li><strong>Catch vs. Penalty:</strong> Catching a Hider scores <strong>+150 pts</strong>. Checking a real static prop deducts time from the clock (<strong>-3s</strong> on 1m, <strong>-8s</strong> on 3m, <strong>-12s</strong> on 5m, <strong>-20s</strong> on 10m) and stuns <em>only that Seeker</em> for <strong>1.8s</strong>. Checking empty open air causes no penalty.</li>
                     </ul>
                   </li>
-                  <li><strong>Ghosts / Spectators:</strong> Caught Hiders (when Infection is OFF) and late joiners can switch cameras (<strong>All</strong> rooms overview, <strong>Prev / Next</strong> follow player, or move freely) and send quick reactions (<strong>HAHA</strong>, <strong>LOL</strong>, <strong>NICE</strong>, <strong>OMG</strong>).</li>
+                  <li><strong>Ghosts / Spectators:</strong> Caught Hiders (when Infection is OFF) and late joiners are invisible to Hiders and Seekers, can see everyone (Seekers, Hiders, and fellow Ghosts), switch cameras (<strong>All</strong> overview via minimap, <strong>Prev / Next</strong> follow, or move freely), and send reactions (<strong>HAHA</strong>, <strong>LOL</strong>, <strong>NICE</strong>, <strong>OMG</strong>).</li>
                 </ul>
               </section>
 
@@ -367,7 +371,7 @@
 
               <section class="guide-section">
                 <h3>Controls</h3>
-                <p><strong>Desktop:</strong> <code>WASD</code> / Arrow keys move · <code>E</code> or <code>Space</code> Check (Seeker) or Disguise (Hider) · <code>L</code> Lock · <code>T</code> Taunt.</p>
+                <p><strong>Desktop:</strong> <code>WASD</code> / Arrow keys move · <code>E</code> or <code>Space</code> Check (Seeker) or Disguise (Hider) · <code>L</code> Lock · <code>T</code> Taunt · <code>M</code> Full Map (Hider).</p>
                 <p><strong>Mobile / Touch:</strong> Drag the bottom-left virtual joystick and tap the bottom-right action buttons.</p>
               </section>
 

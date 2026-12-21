@@ -52,11 +52,12 @@ export function createPropHuntEngine(canvas) {
   let inputX = 0;
   let inputY = 0;
 
-  // Ghost camera controls
+  // Ghost camera & Hider full-map controls
   let ghostMode = 'FOLLOW'; // 'FOLLOW' | 'ALL' | 'FREE'
   let ghostFollowId = null;
   let ghostFreeX = 480;
   let ghostFreeY = 360;
+  let hiderMapOpen = false;
   let lastNameplates = [];
 
   function loadMap(mapId, seed) {
@@ -78,6 +79,34 @@ export function createPropHuntEngine(canvas) {
   function setGhostCameraMode(mode, followId = null) {
     ghostMode = mode;
     if (followId != null) ghostFollowId = followId;
+  }
+
+  function setHiderMapOpen(flag) {
+    hiderMapOpen = Boolean(flag);
+  }
+
+  function isHiderMapOpen() {
+    return hiderMapOpen;
+  }
+
+  function getMinimapRect() {
+    const maxW = 86;
+    const scale = maxW / mapDef.width;
+    const mmW = mapDef.width * scale;
+    const mmH = mapDef.height * scale;
+    const ox = VIEW_SIZE - mmW - 10;
+    const oy = 10;
+    return { ox, oy, mmW, mmH, scale };
+  }
+
+  function getOverviewRect() {
+    const pad = 14;
+    const scale = Math.min((VIEW_SIZE - pad * 2) / mapDef.width, (VIEW_SIZE - pad * 2) / mapDef.height);
+    const mapW = mapDef.width * scale;
+    const mapH = mapDef.height * scale;
+    const offX = (VIEW_SIZE - mapW) / 2;
+    const offY = (VIEW_SIZE - mapH) / 2;
+    return { offX, offY, mapW, mapH, scale };
   }
 
   function getGhostCameraState() {
@@ -313,7 +342,8 @@ export function createPropHuntEngine(canvas) {
     const canMove =
       (phase === 'HIDING' || phase === 'SEEKING') &&
       actor.stunMs <= 0 &&
-      !actor.locked;
+      !actor.locked &&
+      !(actor.team === 'HIDER' && hiderMapOpen);
 
     const movingNow = canMove && (Math.abs(vx) > 0.06 || Math.abs(vy) > 0.06);
     if (movingNow) {
@@ -626,12 +656,12 @@ export function createPropHuntEngine(canvas) {
       }
     }
 
-    // Active remote Ghosts (visible to Ghosts and alive Hiders, never to Seekers, never duplicate self)
-    if (isGhostView || selfTeam === 'HIDER') {
+    // Other Ghosts (visible ONLY to other Ghosts, never to Hiders or Seekers, never duplicate self)
+    if (isGhostView) {
       const t = performance.now() * 0.001;
       for (const [id, va] of visualActors) {
         if (selfId != null && String(id) === String(selfId)) continue;
-        if (va.team === 'GHOST' && va.ghostVisible) {
+        if (va.team === 'GHOST') {
           drawGhost(ctx, va.x, va.y, va.facing, t);
         }
       }
@@ -741,17 +771,14 @@ export function createPropHuntEngine(canvas) {
     ctx.restore();
   }
 
-  function drawMinimap(selfX, selfY, showSelfDot, currentRoomId) {
-    const maxW = 86;
-    const scale = maxW / mapDef.width;
-    const mmW = mapDef.width * scale;
-    const mmH = mapDef.height * scale;
-    const ox = VIEW_SIZE - mmW - 10;
-    const oy = 10;
+  function drawMinimap(selfX, selfY, showSelfDot, currentRoomId, selfId, selfTeam) {
+    const { ox, oy, mmW, mmH, scale } = getMinimapRect();
 
     ctx.save();
-    ctx.fillStyle = 'rgba(10, 14, 24, 0.78)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
+    ctx.strokeStyle = selfTeam === 'HIDER'
+      ? 'rgba(56, 189, 248, 0.38)'
+      : 'rgba(255, 255, 255, 0.16)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.roundRect(ox - 4, oy - 4, mmW + 8, mmH + 8, 7);
@@ -768,30 +795,116 @@ export function createPropHuntEngine(canvas) {
       ctx.strokeRect(ox + room.x * scale, oy + room.y * scale, room.w * scale, room.h * scale);
     }
 
-    // Only draw player's own dot (never reveal hider locations!)
+    // Hiders (and Ghosts) see all alive Seekers individually as red dots on the minimap
+    if (selfTeam === 'HIDER' || selfTeam === 'GHOST') {
+      for (const [id, va] of visualActors) {
+        if (selfId != null && String(id) === String(selfId)) continue;
+        if (va.team === 'SEEKER' && va.alive) {
+          ctx.fillStyle = '#ef4444';
+          ctx.strokeStyle = '#450a0a';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(ox + va.x * scale, oy + va.y * scale, 2.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (va.team === 'HIDER' && va.alive) {
+          ctx.fillStyle = '#34d399';
+          ctx.beginPath();
+          ctx.arc(ox + va.x * scale, oy + va.y * scale, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (va.team === 'GHOST' && selfTeam === 'GHOST') {
+          ctx.fillStyle = '#c4b5fd';
+          ctx.beginPath();
+          ctx.arc(ox + va.x * scale, oy + va.y * scale, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Subtle expand corner glyph inside minimap for Hiders & Ghosts
+    if (selfTeam === 'HIDER' || selfTeam === 'GHOST') {
+      const gx = ox + mmW - 2;
+      const gy = oy + 2;
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx - 5, gy);
+      ctx.lineTo(gx, gy);
+      ctx.lineTo(gx, gy + 5);
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx - 6, gy + 6);
+      ctx.stroke();
+    }
+
+    // Own position dot (Seekers only see their own dot)
     if (showSelfDot) {
       ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 0.8;
       ctx.beginPath();
-      ctx.arc(ox + selfX * scale, oy + selfY * scale, 2.8, 0, Math.PI * 2);
+      ctx.arc(ox + selfX * scale, oy + selfY * scale, 2.9, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }
 
-  function computeVisibleNameplates(phase, selfId, selfActor, isGhostView, scale, offX, offY) {
+  function computeVisibleNameplates(phase, selfId, selfActor, isOverview, scale, offX, offY) {
     const out = [];
     if (phase !== 'HIDING' && phase !== 'SEEKING') return out;
-    // Seekers can NEVER see Hider or Ghost names
-    if (selfActor && selfActor.team === 'SEEKER' && selfActor.alive) return out;
 
+    const viewerIsSeeker = Boolean(selfActor && selfActor.team === 'SEEKER' && selfActor.alive);
+    const viewerIsHider = Boolean(selfActor && selfActor.team === 'HIDER' && selfActor.alive);
     const includeGates = phase === 'HIDING';
-    for (const [id, va] of visualActors) {
-      if (selfId != null && String(id) === String(selfId)) continue;
-      const isHider = va.team === 'HIDER' && va.alive;
-      const isGhost = va.team === 'GHOST' && va.ghostVisible;
-      if (!isHider && !isGhost) continue;
 
-      if (!isGhostView && selfActor) {
+    for (const [id, va] of visualActors) {
+      const isSelf = selfId != null && String(id) === String(selfId);
+      if (isSelf) {
+        if ((va.team === 'SEEKER' || va.team === 'HIDER') && va.alive) {
+          const sx = offX + va.x * scale;
+          const sy = offY + (va.y - 20) * scale;
+          if (sx >= 14 && sx <= VIEW_SIZE - 14 && sy >= 16 && sy <= VIEW_SIZE - 10) {
+            out.push({
+              id: va.id,
+              isBot: false,
+              isSelf: true,
+              botName: '',
+              team: va.team,
+              sx,
+              sy,
+            });
+          }
+        } else if ((va.team === 'GHOST' || !va.alive) && ghostMode === 'FREE') {
+          const sx = offX + ghostFreeX * scale;
+          const sy = offY + (ghostFreeY - 20) * scale;
+          if (sx >= 14 && sx <= VIEW_SIZE - 14 && sy >= 16 && sy <= VIEW_SIZE - 10) {
+            out.push({
+              id: va.id,
+              isBot: false,
+              isSelf: true,
+              botName: '',
+              team: 'GHOST',
+              sx,
+              sy,
+            });
+          }
+        }
+        continue;
+      }
+
+      const isSeeker = va.team === 'SEEKER' && va.alive;
+      const isHider = va.team === 'HIDER' && va.alive;
+      const isGhost = va.team === 'GHOST';
+      if (!isSeeker && !isHider && !isGhost) continue;
+
+      // Seekers only see other Seekers' names (never Hiders or Ghosts)
+      if (viewerIsSeeker && !isSeeker) continue;
+
+      // Hiders cannot see Ghosts at all (only Seekers and other Hiders)
+      if (viewerIsHider && isGhost) continue;
+
+      // Active players in zoomed view respect vision radius & wall LoS
+      if (!isOverview && (viewerIsSeeker || viewerIsHider) && selfActor) {
         const d = Math.hypot(va.x - selfActor.x, va.y - selfActor.y);
         if (d > VISION_RADIUS) continue;
         if (!hasLineOfSight(mapDef, selfActor.x, selfActor.y, va.x, va.y, includeGates)) continue;
@@ -804,6 +917,7 @@ export function createPropHuntEngine(canvas) {
       out.push({
         id: va.id,
         isBot: va.isBot,
+        isSelf: false,
         botName: va.botName,
         team: va.team,
         sx,
@@ -841,10 +955,7 @@ export function createPropHuntEngine(canvas) {
 
     // Ghost Overview mode ("ALL"): full map fitted cleanly with all players visible
     if (isGhostView && ghostMode === 'ALL') {
-      const pad = 14;
-      const scale = Math.min((VIEW_SIZE - pad * 2) / mapDef.width, (VIEW_SIZE - pad * 2) / mapDef.height);
-      const offX = (VIEW_SIZE - mapDef.width * scale) / 2;
-      const offY = (VIEW_SIZE - mapDef.height * scale) / 2;
+      const { offX, offY, scale } = getOverviewRect();
 
       ctx.save();
       ctx.translate(offX, offY);
@@ -890,6 +1001,24 @@ export function createPropHuntEngine(canvas) {
     const ty = HALF_VIEW - camY;
     const includeGates = phase === 'HIDING';
 
+    // Hider Expanded Full-Map Overview (mirrors Ghost All View for Hiders)
+    if (!isGhostView && selfActor.team === 'HIDER' && hiderMapOpen) {
+      const { offX, offY, scale } = getOverviewRect();
+      const currentRoom = getRoomAt(mapDef, selfActor.x, selfActor.y);
+
+      ctx.save();
+      ctx.translate(offX, offY);
+      ctx.scale(scale, scale);
+      drawFloorAndArchitecture(phase, 1);
+      drawWorldEntities(phase, selfId, 'HIDER', false);
+      drawAuditoryRipples(mapDef.width / 2, mapDef.height / 2, true);
+      ctx.restore();
+
+      lastNameplates = computeVisibleNameplates(phase, selfId, selfActor, true, scale, offX, offY);
+      drawHudBadges(`Full Map · ${currentRoom.name}`, false);
+      return;
+    }
+
     // Ghosts following or free-roaming get unobstructed view inside the viewport; active players get strict circular + wall LoS fog-of-war!
     if (isGhostView) {
       ctx.save();
@@ -905,7 +1034,7 @@ export function createPropHuntEngine(canvas) {
 
       lastNameplates = computeVisibleNameplates(phase, selfId, selfActor, true, 1, tx, ty);
       drawHudBadges(currentRoom.name, false);
-      drawMinimap(camX, camY, true, currentRoom.id);
+      drawMinimap(camX, camY, true, currentRoom.id, selfId, 'GHOST');
       return;
     }
 
@@ -967,7 +1096,7 @@ export function createPropHuntEngine(canvas) {
 
     lastNameplates = computeVisibleNameplates(phase, selfId, selfActor, false, 1, tx, ty);
     drawHudBadges(currentRoom.name, false);
-    drawMinimap(camX, camY, true, currentRoom.id);
+    drawMinimap(camX, camY, true, currentRoom.id, selfId, selfActor.team);
   }
 
   return {
@@ -976,6 +1105,10 @@ export function createPropHuntEngine(canvas) {
     setInputVector,
     setGhostCameraMode,
     getGhostCameraState,
+    setHiderMapOpen,
+    isHiderMapOpen,
+    getMinimapRect,
+    getOverviewRect,
     addBurst,
     addRipple,
     addFloatText,
