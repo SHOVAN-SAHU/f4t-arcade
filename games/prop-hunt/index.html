@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Prop Hunt</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.png" alt="" class="brand-icon" />
+      <span class="brand-title">Prop Hunt</span>
+      <span id="seasonBadge" class="pill">G1</span>
+      <span id="roleBadge" class="pill muted">—</span>
+    </div>
+    <div class="top-actions">
+      <button id="rosterToggleBtn" type="button" class="btn-ghost drawer-toggle">
+        <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Roster</span>
+        <span id="rosterCountPill" class="count-chip">0</span>
+      </button>
+      <button id="muteBtn" type="button" class="btn-ghost">Sound: On</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage-col">
+      <!-- Live HUD Bar -->
+      <div id="hudStrip" class="hud-strip" hidden>
+        <div id="hudTeamPill" class="hud-pill">HIDER</div>
+        <div class="hud-stat">
+          <span id="hudPhaseLabel">SEEK</span>
+          <strong id="hudTimer">03:00</strong>
+        </div>
+        <div class="hud-stat">
+          <span>Hiders</span>
+          <strong id="hudAlive">0/0</strong>
+        </div>
+        <div class="hud-stat">
+          <span>Score</span>
+          <strong id="hudScore">0</strong>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="520" height="520"></canvas>
+
+        <!-- Privacy-safe Floating Nameplates (Free4Talk profile iframes for other Hiders/Ghosts) -->
+        <div id="nameplatesLayer" class="nameplates-layer" aria-hidden="true"></div>
+
+        <!-- Floating Notice & Phase/Stun Banners (never shift layout) -->
+        <div id="noticeBanner" class="notice-banner" hidden></div>
+        <div id="phaseBanner" class="phase-banner" hidden></div>
+
+        <!-- Ghost / Spectator Camera Controls -->
+        <div id="ghostCamBar" class="ghost-cam-bar" hidden>
+          <button id="camAllBtn" type="button" class="cam-btn">All</button>
+          <button id="camPrevBtn" type="button" class="cam-btn" aria-label="Previous Player">◀</button>
+          <span id="camLabel" class="cam-label">Spectating</span>
+          <button id="camNextBtn" type="button" class="cam-btn" aria-label="Next Player">▶</button>
+        </div>
+
+        <!-- Floating Text Reactions -->
+        <div id="reactionLayer" class="reaction-layer" aria-hidden="true"></div>
+        <div id="reactBar" class="react-bar" hidden>
+          <button type="button" class="react-btn" data-emoji="HAHA">HAHA</button>
+          <button type="button" class="react-btn" data-emoji="LOL">LOL</button>
+          <button type="button" class="react-btn" data-emoji="NICE">NICE</button>
+          <button type="button" class="react-btn" data-emoji="OMG">OMG</button>
+        </div>
+
+        <!-- Touch / Mouse Floating Virtual Joystick -->
+        <div id="joystickZone" class="joystick-zone" hidden aria-label="Move Joystick">
+          <div id="joystickBase" class="joystick-base">
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- Thumb-Friendly Context Action Buttons -->
+        <div id="actionPad" class="action-pad" hidden>
+          <!-- Hider Actions -->
+          <button id="disguiseBtn" type="button" class="act-btn act-disguise" hidden>
+            <svg class="act-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <span id="disguiseLabel">Prop</span>
+          </button>
+          <button id="lockBtn" type="button" class="act-btn act-lock" hidden>
+            <svg id="lockSvgUnlocked" class="act-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            <svg id="lockSvgLocked" class="act-svg" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span id="lockLabel">Lock</span>
+          </button>
+          <button id="tauntBtn" type="button" class="act-btn act-taunt" hidden>
+            <svg class="act-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <span id="tauntLabel">Taunt</span>
+          </button>
+
+          <!-- Seeker Action -->
+          <button id="checkBtn" type="button" class="act-btn act-check" hidden>
+            <svg class="act-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span id="checkLabel">Check</span>
+          </button>
+        </div>
+
+        <!-- Center Scrollable Overlay (Lobby / Round End / Game Summary) -->
+        <div id="overlay" class="overlay">
+          <!-- LOBBY -->
+          <div id="lobbyPanel" class="panel">
+            <div class="panel-head">
+              <div class="panel-title-wrap">
+                <h1 class="panel-title">Prop Hunt</h1>
+                <p id="lobbySubtitle" class="panel-sub">Hide as room props or hunt down impostor objects.</p>
+              </div>
+              <button id="howToPlayBtn" type="button" class="btn-tiny guide-open-btn">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span>How to Play</span>
+              </button>
+            </div>
+
+            <p id="ownerHint" class="banner-hint" hidden>Share room — members click your profile to join!</p>
+            <p id="soloBanner" class="banner-solo" hidden>Solo Practice: AI bots will fill the opposite team.</p>
+
+            <div class="lobby-settings">
+              <div class="field">
+                <div class="field-head">
+                  <label for="mapSelect">Map Layout</label>
+                  <button type="button" class="info-btn" data-info="map" title="About Map Layout" aria-label="About Map Layout">!</button>
+                </div>
+                <select id="mapSelect">
+                  <option value="SMALL">Small · Studio Flat (1v1 · 2–4p)</option>
+                  <option value="MEDIUM" selected>Medium · Cozy Cafe (4–6p)</option>
+                  <option value="LARGE">Large · Office Mansion (5–10p)</option>
+                </select>
+              </div>
+
+              <div class="seed-row">
+                <span id="seedBadge" class="seed-badge">Seed #4219</span>
+                <span id="hideBadge" class="seed-badge muted">15s Hide</span>
+                <button type="button" class="info-btn" data-info="seed" title="How Seed Works" aria-label="How Seed Works">!</button>
+                <button id="rerollSeedBtn" type="button" class="btn-tiny">
+                  <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                  <span>Re-roll</span>
+                </button>
+              </div>
+
+              <div class="grid-3">
+                <div class="field">
+                  <div class="field-head">
+                    <label for="timerSelect">Seek Time</label>
+                    <button type="button" class="info-btn" data-info="timer" title="About Seek Time" aria-label="About Seek Time">!</button>
+                  </div>
+                  <select id="timerSelect">
+                    <option value="60">1 min (-3s)</option>
+                    <option value="180" selected>3 min (-8s)</option>
+                    <option value="300">5 min (-12s)</option>
+                    <option value="600">10 min (-20s)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <div class="field-head">
+                    <label for="seekerSlotsSelect">Seekers (1–5)</label>
+                    <button type="button" class="info-btn" data-info="seekers" title="About Seeker Slots" aria-label="About Seeker Slots">!</button>
+                  </div>
+                  <select id="seekerSlotsSelect">
+                    <option value="1" selected>1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <div class="field-head">
+                    <label for="hiderSlotsSelect">Hiders (1–9)</label>
+                    <button type="button" class="info-btn" data-info="hiders" title="About Hider Slots" aria-label="About Hider Slots">!</button>
+                  </div>
+                  <select id="hiderSlotsSelect">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3" selected>3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="toggle-row">
+                <label class="switch-label">
+                  <input id="infectionToggle" type="checkbox" />
+                  <span>Infection Mode <small>(caught Hiders become Seekers)</small></span>
+                </label>
+                <div class="toggle-right">
+                  <button type="button" class="info-btn" data-info="infection" title="About Infection Mode" aria-label="About Infection Mode">!</button>
+                  <span id="slotsCapChip" class="cap-chip">4/10</span>
+                </div>
+              </div>
+
+              <div id="lobbyInfoBox" class="lobby-info-box" hidden>
+                <div class="info-box-head">
+                  <strong id="lobbyInfoTitle">Setting Info</strong>
+                  <button id="lobbyInfoCloseBtn" type="button" class="info-close-btn" aria-label="Close info">✕</button>
+                </div>
+                <p id="lobbyInfoText" class="info-box-text"></p>
+              </div>
+            </div>
+
+            <!-- Team Slots Picker -->
+            <div class="teams-grid">
+              <div class="team-box seeker-box">
+                <div class="team-head">
+                  <span class="team-title">
+                    <svg class="ui-ico seeker-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <span>Seekers</span>
+                  </span>
+                  <span id="seekerSlotCount">0/1</span>
+                </div>
+                <div id="seekerSlotsList" class="slots-list"></div>
+              </div>
+
+              <div class="team-box hider-box">
+                <div class="team-head">
+                  <span class="team-title">
+                    <svg class="ui-ico hider-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                    <span>Hiders</span>
+                  </span>
+                  <span id="hiderSlotCount">0/3</span>
+                </div>
+                <div id="hiderSlotsList" class="slots-list"></div>
+              </div>
+            </div>
+
+            <div id="unclaimedWrap" class="waiting-wrap" hidden>
+              <div class="waiting-head">
+                <span>Waiting to join</span>
+                <span id="waitingCount" class="waiting-count">0</span>
+              </div>
+              <div id="unclaimedList" class="waiting-list"></div>
+            </div>
+
+            <div class="panel-actions">
+              <button id="autoFillBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                <span>Auto-Fill</span>
+              </button>
+              <button id="startRoundBtn" type="button" class="btn-primary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>Start Hunt</span>
+              </button>
+            </div>
+            <p id="guestLobbyWait" class="panel-sub" hidden>Tap any open slot to join · Waiting for host to start…</p>
+            <p class="controls-tip">WASD / Arrows move · E / Space Check or Disguise · L Lock · T Taunt</p>
+          </div>
+
+          <!-- ROUND END -->
+          <div id="roundEndPanel" class="panel" hidden>
+            <div id="roundWinnerEyebrow" class="eyebrow">ROUND COMPLETE</div>
+            <h2 id="roundWinnerTitle" class="panel-title">Seekers Win!</h2>
+            <p id="roundEndReason" class="panel-sub">All hiders caught!</p>
+
+            <div id="roundResultsList" class="results-list"></div>
+
+            <div class="panel-actions">
+              <button id="playAgainBtn" type="button" class="btn-primary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>Play Again</span>
+              </button>
+              <button id="rotateSeekersBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <span>Rotate Seekers</span>
+              </button>
+              <button id="backLobbyBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span>Lobby</span>
+              </button>
+              <button id="viewSeasonBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                <span>Leaderboard</span>
+              </button>
+            </div>
+            <p id="guestRoundWait" class="panel-sub" hidden>Waiting for host to start next round…</p>
+          </div>
+
+          <!-- GAME STANDINGS -->
+          <div id="seasonPanel" class="panel" hidden>
+            <div id="seasonEyebrow" class="eyebrow">Game 1</div>
+            <h2 class="panel-title">Game Standings</h2>
+            <div id="podiumList" class="results-list"></div>
+            <div class="panel-actions">
+              <button id="seasonPlayBtn" type="button" class="btn-primary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                <span>Play Again</span>
+              </button>
+              <button id="seasonRotateBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <span>Rotate Seekers</span>
+              </button>
+              <button id="newSeasonBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>New Game</span>
+              </button>
+              <button id="seasonLobbyBtn" type="button" class="btn-secondary">
+                <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span>Lobby</span>
+              </button>
+            </div>
+            <p id="guestSeasonWait" class="panel-sub" hidden>Waiting for host…</p>
+          </div>
+        </div>
+
+        <!-- How to Play & About Modal -->
+        <div id="guideModal" class="guide-modal" hidden>
+          <div class="guide-card">
+            <div class="guide-head">
+              <h2>How to Play Prop Hunt</h2>
+              <button id="closeGuideBtn" type="button" class="btn-tiny">Close</button>
+            </div>
+
+            <div class="guide-scroll">
+              <section class="guide-section">
+                <h3>The Objective</h3>
+                <p>Prop Hunt is a real-time top-down Hide &amp; Seek game for 1–10 players. <strong>Hiders</strong> blend into rooms as everyday objects while <strong>Seekers</strong> inspect suspicious props up close to catch every disguised player before the clock hits <code>0:00</code>.</p>
+                <p><strong>Fair Vision:</strong> Every player shares the same locked camera zoom and circular 225-unit vision radius with wall line-of-sight shadows—wide monitors never see farther than mobile screens.</p>
+              </section>
+
+              <section class="guide-section">
+                <h3>Roles &amp; Abilities</h3>
+                <ul>
+                  <li><strong>Hiders:</strong>
+                    <ul>
+                      <li><strong>Disguise (E / Space):</strong> Morph into a prop that fits the room you are in (chair, plant, lamp, mug, crate, stool, box, and more). Moving causes slight wobble and tiny dust puffs.</li>
+                      <li><strong>Lock (L):</strong> Freeze neatly in place aligned like real furniture so you don't shift accidentally.</li>
+                      <li><strong>Taunt (T):</strong> Use any time during Seeking (8s cooldown) for <strong>+25 pts</strong>. Emits a sound/ripple hint.</li>
+                      <li><strong>Auto-Signal (~18s):</strong> If you stay hidden for ~18s, you only emit a soft squeak ripple when Seekers are far away (&gt;260 units). It automatically stays silent whenever a Seeker is nearby!</li>
+                    </ul>
+                  </li>
+                  <li><strong>Seekers:</strong>
+                    <ul>
+                      <li><strong>Speed Advantage:</strong> Seekers run ~1.18x faster than Hiders to chase down fleeing props.</li>
+                      <li><strong>Search / Check (E / Space):</strong> Inspect props within close range (60 units, requires clear room line-of-sight—no projectiles).</li>
+                      <li><strong>Catch vs. Penalty:</strong> Catching a Hider scores <strong>+150 pts</strong>. Checking a real static prop deducts time from the clock (<strong>-3s</strong> on 1m, <strong>-8s</strong> on 3m, <strong>-12s</strong> on 5m, <strong>-20s</strong> on 10m) and stuns <em>only that Seeker</em> for <strong>1.8s</strong>. Checking empty open air causes no penalty.</li>
+                    </ul>
+                  </li>
+                  <li><strong>Ghosts / Spectators:</strong> Caught Hiders (when Infection is OFF) and late joiners can switch cameras (<strong>All</strong> rooms overview, <strong>Prev / Next</strong> follow player, or move freely) and send quick reactions (<strong>HAHA</strong>, <strong>LOL</strong>, <strong>NICE</strong>, <strong>OMG</strong>).</li>
+                </ul>
+              </section>
+
+              <section class="guide-section">
+                <h3>Timers, Scoring &amp; Modes</h3>
+                <ul>
+                  <li><strong>Hiding Phase:</strong> <strong>15s</strong> on Studio Flat / Cozy Cafe, or <strong>20s</strong> on Office Mansion. Seekers wait inside a locked base while Hiders pick spots.</li>
+                  <li><strong>Seeking Phase:</strong> Choose <strong>1m, 3m, 5m, or 10m</strong>. Catch all Hiders → Seekers win (<strong>+60</strong> win bonus). Survive until <code>0:00</code> → Hiders win (<strong>+180</strong> survival bonus).</li>
+                  <li><strong>Infection Mode:</strong> When ON, caught Hiders respawn at the Seeker Base as Seekers to help hunt remaining Hiders.</li>
+                  <li><strong>Solo Practice:</strong> If only 1 player is in the room, AI bots fill the opposite team so you can play immediately.</li>
+                </ul>
+              </section>
+
+              <section class="guide-section">
+                <h3>How the Map Seed Works</h3>
+                <p>Each match uses a shared numeric <strong>Seed</strong> to deterministically generate and shuffle static props inside every room while keeping doorways and walkways clear. Every player builds the exact same layout from that number with zero extra lag—click <strong>Re-roll</strong> in the lobby for a fresh arrangement.</p>
+              </section>
+
+              <section class="guide-section">
+                <h3>Controls</h3>
+                <p><strong>Desktop:</strong> <code>WASD</code> / Arrow keys move · <code>E</code> or <code>Space</code> Check (Seeker) or Disguise (Hider) · <code>L</code> Lock · <code>T</code> Taunt.</p>
+                <p><strong>Mobile / Touch:</strong> Drag the bottom-left virtual joystick and tap the bottom-right action buttons.</p>
+              </section>
+
+              <footer class="guide-footer">
+                <strong>Credits &amp; Acknowledgments</strong>
+                <p>Created by <strong>Shovan Sahu</strong> (<code>SHOVAN-SAHU</code>) for <strong>f4t-arcade</strong> on <strong>Free4Talk</strong>. Built 100% client-side with HTML5 Canvas &amp; Web Audio API. Special thanks to everyone playtesting and sharing feedback—thank you for playing!</p>
+              </footer>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Collapsible Roster & Game Scores Drawer -->
+    <aside id="drawer" class="drawer">
+      <div class="drawer-head">
+        <h2>Roster &amp; Scores</h2>
+        <div class="drawer-head-actions">
+          <button id="drawerNewSeasonBtn" type="button" class="btn-tiny" hidden>New Game</button>
+          <button id="drawerCloseBtn" type="button" class="btn-tiny mobile-close">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-scroll">
+        <div class="drawer-block">
+          <h3>Active Match (<span id="drawerAliveCount">0</span>)</h3>
+          <div id="drawerRosterList" class="board-list"></div>
+        </div>
+
+        <div class="drawer-block">
+          <h3>Leaderboard</h3>
+          <div id="drawerSeasonList" class="board-list"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Compact Free4Talk Minimized Mode -->
+  <div id="miniView" class="mini-view">
+    <div class="mini-top">
+      <span class="mini-dot"></span>
+      <strong>Prop Hunt</strong>
+      <span class="mini-muted">Muted</span>
+    </div>
+    <div class="mini-mid">
+      <span id="miniTeamLabel">Lobby</span>
+      <strong id="miniTimer">G1</strong>
+    </div>
+    <div id="miniStatus" class="mini-status">Waiting in lobby</div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
